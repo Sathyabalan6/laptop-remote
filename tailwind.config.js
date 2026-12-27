@@ -61,8 +61,8 @@ module.exports = {
       },
       borderRadius: {
         DEFAULT: "1rem",
-        lg: "2rem",
-        xl: "3rem",
+        lg: "0.75rem",
+        xl: "0.875rem",
         full: "9999px"
       },
       spacing: {

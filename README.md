@@ -82,11 +82,15 @@ Edit [`presets.json`](presets.json) in the project root to customize application
 ## 🧪 Testing
 
 ```bash
-# Python backend tests (169 tests)
+# Python backend tests
 pytest
 
-# Frontend unit tests (49 Vitest tests)
+# Frontend unit tests
 npm test
+
+# Browser interaction and responsive-layout tests
+npx playwright install chromium
+npm run test:browser
 ```
 
 ---

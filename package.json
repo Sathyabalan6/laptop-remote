@@ -6,9 +6,11 @@
     "start": "python3 -m laptop_remote",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:css": "tailwindcss -i src/laptop_remote/static/css/tailwind-input.css -o src/laptop_remote/static/css/tailwind.css --minify"
+    "build:css": "tailwindcss -i src/laptop_remote/static/css/tailwind-input.css -o src/laptop_remote/static/css/tailwind.css --minify",
+    "test:browser": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "tailwindcss": "^3.4.19",
     "vitest": "^5.0.1"
   }

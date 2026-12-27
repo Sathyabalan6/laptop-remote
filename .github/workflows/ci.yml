@@ -78,3 +78,9 @@ jobs:
 
       - name: Run frontend tests
         run: npm test
+
+      - name: Install Chromium for UI regressions
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser UI regressions
+        run: npm run test:browser

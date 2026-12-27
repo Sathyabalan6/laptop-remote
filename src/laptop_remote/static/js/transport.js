@@ -57,12 +57,12 @@ function setStatus(s) {
   const statusLabel = document.getElementById('statusLabel');
   const banner = document.getElementById('connBanner');
 
-  const text = s === 'active' ? 'Active' : (s === 'pairing' ? 'Pairing' : 'Offline');
+  const text = s === 'active' ? 'Connected' : (s === 'pairing' ? 'Pairing' : (s === 'connecting' ? 'Connecting' : 'Offline'));
 
-  if (dot) dot.className = 'status-dot ' + (s === 'active' ? 'active' : (s === 'pairing' ? 'pairing' : 'offline'));
+  if (dot) dot.className = 'status-dot ' + (s === 'active' ? 'active' : (s === 'pairing' || s === 'connecting' ? 'pairing' : 'offline'));
   if (statusLabel) statusLabel.textContent = text;
 
-  if (s === 'active' || s === 'pairing') {
+  if (s === 'active' || s === 'pairing' || s === 'connecting') {
     if (banner) banner.classList.remove('visible');
   } else {
     if (banner) banner.classList.add('visible');
@@ -111,6 +111,7 @@ function connectSocket(token) {
   manuallyDisconnected = false;
   if (socket) { socket.disconnect(); socket = null; }
   if (batteryPollTimer) { clearInterval(batteryPollTimer); batteryPollTimer = null; }
+  setStatus('connecting');
   if (typeof io === 'undefined') return;
   socket = io({ auth: { token }, reconnection: true, reconnectionDelay: 1000, reconnectionDelayMax: 8000 });
   socket.on('connect', () => {
@@ -150,6 +151,7 @@ function onServerState(data) {
   if (data.authorized) {
     setStatus('active');
     hidePinOverlay();
+    if (typeof checkFirstRunOnboarding === 'function') checkFirstRunOnboarding();
     if (data.screen_w) screenW = data.screen_w;
     if (data.screen_h) screenH = data.screen_h;
 
@@ -189,7 +191,7 @@ function onServerState(data) {
     }
     blackoutActive = !!data.blackout;
     const bb = document.getElementById('blackoutBtn');
-    if (bb) bb.classList.toggle('active', blackoutActive);
+    if (bb) { bb.classList.toggle('active', blackoutActive); bb.setAttribute('aria-pressed', String(blackoutActive)); }
   } else {
     setStatus('pairing');
     localStorage.removeItem('session_token');
