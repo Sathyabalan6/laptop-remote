@@ -2,7 +2,7 @@
 //  STATE MANAGEMENT, PRESETS, HAPTICS, WAKE LOCK, SWIPE TABS & OVERLAYS
 // ─────────────────────────────────────────────────────────────────
 let currentTab = localStorage.getItem('active_tab') || 'mouse';
-if (currentTab === 'keyboard') currentTab = 'mouse';
+if (!['mouse', 'media', 'remote', 'present'].includes(currentTab)) currentTab = 'mouse';
 
 let currentPreset = localStorage.getItem('player_preset') || 'universal';
 let mouseSensitivity = parseFloat(localStorage.getItem('mouse_sensitivity')) || 1.0;
@@ -327,7 +327,7 @@ const haptic = {
   error: () => vibrate([50, 50, 50, 50, 50])
 };
 
-let quickDeckCollapsed = (typeof localStorage !== 'undefined' ? localStorage.getItem('quick_deck_collapsed') : null) === 'true';
+let quickDeckCollapsed = (typeof localStorage !== 'undefined' ? localStorage.getItem('quick_deck_collapsed') : null) !== 'false';
 
 function syncQuickDeckUI() {
   if (typeof document === 'undefined') return;
@@ -370,11 +370,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-function switchTab(name) {
-  if (currentTab === name) return;
+function switchTab(name, silent = false) {
+  if (!getTabOrder().includes(name)) name = 'mouse';
+  const changed = currentTab !== name;
   currentTab = name;
+  if (name !== 'mouse') setTrackpadFocus(false);
   localStorage.setItem('active_tab', name);
-  vibrate(15);
+  if (changed && !silent) vibrate(15);
 
   const tabTitles = {
     mouse: 'Trackpad',
@@ -391,6 +393,7 @@ function switchTab(name) {
     const isActive = btn.id === 'tab-btn-' + name;
     btn.classList.toggle('active', isActive);
     btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    btn.tabIndex = isActive ? 0 : -1;
     if (isActive) {
       btn.classList.add('bg-surface-variant', 'text-primary', 'shadow-[0_2px_8px_rgba(0,0,0,0.35)]');
       btn.classList.remove('text-on-surface-variant');
@@ -405,6 +408,7 @@ function switchTab(name) {
     panel.classList.toggle('active', isActive);
     panel.classList.toggle('hidden', !isActive);
   });
+  if (changed) document.querySelector('main')?.scrollTo(0, 0);
 }
 
 function getTabOrder() {
@@ -425,6 +429,23 @@ function swipeTab(direction) {
 
 // ── Overlay Manager (Keys Sheet, Settings Modal) ──────────────────────
 let activeOverlay = null;
+let overlayReturnFocus = null;
+
+function setTrackpadFocus(expanded) {
+  document.body.classList.toggle('trackpad-focus', expanded);
+  const btn = document.getElementById('btnExpandTrackpad');
+  if (btn) {
+    const label = expanded ? 'Exit expanded trackpad' : 'Expand trackpad';
+    btn.setAttribute('aria-pressed', String(expanded));
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+  }
+}
+
+function getFocusable(panel) {
+  return [...panel.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+    .filter(el => el.tabIndex >= 0 && !el.closest('[inert], [hidden]') && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+}
 
 function setBackgroundInert(isInert) {
   if (typeof document === 'undefined') return;
@@ -444,57 +465,59 @@ function openOverlay(overlayId, focusElId) {
   closeAllPopovers();
   const backdrop = document.getElementById(overlayId + 'Backdrop');
   const panel = document.getElementById(overlayId);
-  if (!panel) return;
+  if (!panel || document.getElementById('pinOverlay')?.classList.contains('visible')) return;
 
-  if (activeOverlay && activeOverlay !== overlayId) {
-    closeOverlay(activeOverlay, false, true);
-  }
+  const replacing = !!activeOverlay && activeOverlay !== overlayId;
+  if (activeOverlay === overlayId) return;
+  if (replacing) closeOverlay(activeOverlay, false, true);
+  else overlayReturnFocus = document.activeElement;
 
   activeOverlay = overlayId;
   setBackgroundInert(true);
   if (backdrop) backdrop.classList.add('active');
+  panel.removeAttribute('inert');
+  panel.setAttribute('aria-hidden', 'false');
   panel.classList.add('active');
 
   try {
-    history.pushState({ remoteOverlay: overlayId }, '');
+    if (replacing) history.replaceState({ remoteOverlay: overlayId }, '');
+    else history.pushState({ remoteOverlay: overlayId }, '');
   } catch { }
 
-  if (focusElId) {
-    setTimeout(() => {
-      const el = document.getElementById(focusElId);
-      if (el) el.focus();
-    }, 150);
-  } else {
-    setTimeout(() => {
-      const focusable = panel.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-      if (focusable) focusable.focus();
-    }, 100);
-  }
+  setTimeout(() => {
+    if (activeOverlay !== overlayId) return;
+    const candidate = focusElId && document.getElementById(focusElId);
+    const focusable = candidate && panel.contains(candidate) ? candidate : getFocusable(panel)[0];
+    focusable?.focus();
+  }, 100);
 }
 
 function closeOverlay(overlayId, fromPopState = false, skipHistory = false) {
   const targetId = overlayId || activeOverlay;
   if (!targetId) return;
-
   const backdrop = document.getElementById(targetId + 'Backdrop');
   const panel = document.getElementById(targetId);
 
   if (backdrop) backdrop.classList.remove('active');
-  if (panel) panel.classList.remove('active');
+  if (panel) {
+    if (panel.contains(document.activeElement)) document.activeElement.blur();
+    panel.classList.remove('active');
+    panel.setAttribute('inert', '');
+    panel.setAttribute('aria-hidden', 'true');
+  }
 
-  if (activeOverlay === targetId || !activeOverlay) {
+  if (activeOverlay === targetId) {
     activeOverlay = null;
-    const pinOverlay = document.getElementById('pinOverlay');
-    const isPinActive = pinOverlay && pinOverlay.classList.contains('visible');
-    if (!isPinActive) {
-      setBackgroundInert(false);
+    const isPinActive = document.getElementById('pinOverlay')?.classList.contains('visible');
+    if (!isPinActive) setBackgroundInert(false);
+    if (!skipHistory && !isPinActive) {
+      if (overlayReturnFocus?.isConnected) overlayReturnFocus.focus();
+      overlayReturnFocus = null;
     }
   }
 
-  if (!fromPopState && !skipHistory && history.state && history.state.remoteOverlay === targetId) {
-    try {
-      history.back();
-    } catch { }
+  if (!fromPopState && !skipHistory && history.state?.remoteOverlay === targetId) {
+    try { history.back(); } catch { }
   }
 }
 
@@ -736,13 +759,12 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       closeAllPopovers();
-      if (activeOverlay) {
-        closeOverlay(activeOverlay);
-      }
+      if (activeOverlay) closeOverlay(activeOverlay);
+      else if (document.body.classList.contains('trackpad-focus')) setTrackpadFocus(false);
     } else if (e.key === 'Tab' && activeOverlay) {
       const panel = document.getElementById(activeOverlay);
       if (panel) {
-        const focusables = panel.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+        const focusables = getFocusable(panel);
         if (focusables.length > 0) {
           const first = focusables[0];
           const last = focusables[focusables.length - 1];
@@ -799,6 +821,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
         startDpadRepeat(key);
       });
 
+      btn.addEventListener('click', e => { if (e.detail === 0) send_raw_key(key); });
       btn.addEventListener('pointerup', stopDpadRepeat);
       btn.addEventListener('pointercancel', stopDpadRepeat);
       btn.addEventListener('pointerleave', stopDpadRepeat);

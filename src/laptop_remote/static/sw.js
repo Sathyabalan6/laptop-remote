@@ -1,4 +1,4 @@
-const CACHE_NAME = 'remote-deck-shell-v2';
+const CACHE_NAME = 'remote-deck-shell-v3';
 const PRECACHE_ASSETS = [
   '/',
   '/static/css/tokens.css',

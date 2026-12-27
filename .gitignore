@@ -43,3 +43,7 @@ node_modules/
 # OS artifacts
 .DS_Store
 Thumbs.db
+
+# Browser UI regression test output
+/test-results/
+/playwright-report/

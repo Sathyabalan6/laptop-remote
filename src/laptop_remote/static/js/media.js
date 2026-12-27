@@ -59,7 +59,7 @@ function updatePresetShortcuts(preset) {
     if (!act) return;
     const isAllowed = allowed.includes(act);
     tile.classList.toggle('opacity-30', !isAllowed);
-    tile.classList.toggle('pointer-events-none', !isAllowed);
+    tile.disabled = !isAllowed;
     tile.setAttribute('aria-disabled', isAllowed ? 'false' : 'true');
   });
 }

@@ -188,3 +188,181 @@
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.03); }
 }
+
+/* ── RESPONSIVE CONTROL DECK ──
+   Header and navigation own their layout rows; only the active content scrolls.
+   This keeps every control reachable without a floating dock covering it. */
+:root {
+  --deck-accent: #a9b8ff;
+  --deck-accent-ink: #141b37;
+  --deck-panel: #1c1d22;
+  --deck-control: #292b33;
+  --deck-muted: #b2b5c2;
+}
+html.theme-oled {
+  --deck-panel: #090909;
+  --deck-control: #171717;
+}
+html, body { height: 100%; }
+body {
+  height: 100dvh;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  background-image: none;
+}
+.app-header, .app-nav { position: relative; flex-shrink: 0; }
+.app-header > div { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+.app-header #headerDeviceName { max-width: none; }
+.connection-label { font-size: 11px; color: var(--deck-muted); white-space: nowrap; }
+.app-header .status-dot { flex-shrink: 0; }
+.remote-main { min-height: 0; overflow-y: auto; overflow-x: hidden; padding-block: 8px; overscroll-behavior-y: contain; }
+.remote-main > .tab-panel { min-width: 0; max-width: 620px; margin-inline: auto; padding-inline: 12px; padding-bottom: 8px; flex-shrink: 0; }
+.remote-main > #tab-mouse { max-width: 880px; }
+.app-nav { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+.app-nav > div { width: min(100%, 420px); margin: 0 0 8px; padding: 4px; gap: 4px; border-radius: 18px; }
+.app-nav .nav-item { flex: 1 1 0; min-width: 0; border-radius: 12px; min-height: 48px; }
+.app-nav .nav-item.active, .preset-btn.active {
+  background: var(--deck-control);
+  color: var(--deck-accent);
+  box-shadow: none;
+}
+.remote-icon-button, .laser-toggle {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 44px; min-height: 44px; padding: 0 10px;
+  border-radius: 12px; border: 1px solid var(--separator);
+  background: var(--deck-control); color: var(--deck-muted);
+  font-size: 12px; font-weight: 600; flex-shrink: 0;
+}
+.remote-icon-button[aria-pressed="true"] { color: var(--deck-accent); border-color: var(--deck-accent); }
+#trackpadToolbar { padding-inline: 0; }
+#trackpadGestureHint { min-width: 0; margin-right: auto; }
+.trackpad-tools { margin-left: auto; flex-shrink: 0; }
+#trackpad { min-height: 150px; background: var(--deck-panel); border-color: var(--separator); box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+#mouseClickRow { grid-template-columns: minmax(0,1fr) minmax(52px,.4fr) minmax(0,1fr); }
+#mouseClickRow > button { grid-column: auto; min-width: 44px; box-shadow: none; padding-inline: 10px; }
+#mouseClickRow > #btnDragLock { padding-inline: 0; }
+#quickMediaDeck { padding: 4px 6px; gap: 4px; background: var(--deck-panel); box-shadow: none; }
+#quickMediaDeck > div { gap: 4px; }
+#quickMediaDeck button { min-width: 44px; min-height: 44px; padding-inline: 8px; }
+#quickMediaDeck [aria-label="Play or pause"] { color: var(--deck-accent-ink); background: var(--deck-accent); }
+#quickMediaDeck.collapsed { padding: 0; background: transparent; border: 0; box-shadow: none; }
+#quickMediaDeck.collapsed > div:last-child > button:first-child { display: none; }
+#quickMediaDeck .quick-deck-label { display: none; }
+#quickMediaDeck.collapsed .quick-deck-label { display: inline; margin-right: 6px; }
+body.trackpad-focus .app-nav, body.trackpad-focus #trackpadGestureHint,
+body.trackpad-focus #quickMediaDeck { display: none; }
+body.trackpad-focus { grid-template-rows: auto minmax(0, 1fr) 0; }
+#segmented-group { min-width: 0; flex: 1 1 0; border-radius: 14px; }
+#segmented-group .preset-btn { min-width: 0; flex: 1 1 0; white-space: normal; overflow: visible; padding: 4px 3px; line-height: 1.2; border-radius: 10px; }
+#tab-media > div:first-child > div > button { flex-shrink: 0; }
+#presetDescription { font-size: 12px; line-height: 1.4; }
+#tab-media [aria-label="Play or pause"] { background: var(--deck-accent); color: var(--deck-accent-ink); box-shadow: none; }
+#tab-media [aria-label="Play or pause"]::after { content: none; }
+#tab-media button[aria-label="Decrease volume 5%"], #tab-media button[aria-label="Increase volume 5%"],
+#tab-media button[aria-label="Toggle mute"] { min-width: 44px; min-height: 44px; flex-shrink: 0; }
+#mediaShortcutGrid .shortcut-tile:disabled { opacity: .46; cursor: not-allowed; }
+#mediaShortcutGrid .shortcut-tile:disabled span { text-decoration: none; }
+#tab-remote button:not(.dpad-btn) { min-height: 44px; }
+.dpad-btn { min-height: 44px; min-width: 44px; }
+.system-action-heading { padding: 6px 2px 0; border-top: 1px solid var(--separator); }
+#slideNavigation { position: sticky; top: 0; z-index: 10; padding-top: 0; background: var(--bg-secondary); border-radius: 16px; }
+#btnNextSlide { background: var(--deck-accent); color: var(--deck-accent-ink); box-shadow: none; }
+#btnNextSlide svg, #btnNextSlide span { color: var(--deck-accent-ink); }
+#btnPrevSlide { box-shadow: none; }
+#presentLaunchBtn { background: var(--deck-control); box-shadow: none; }
+#presentLaunchBtn svg, #presentLaunchBtn span { color: var(--deck-accent); }
+#presentPad { height: clamp(150px, 34dvh, 310px); min-height: 150px; background: var(--deck-panel); }
+#presentUtilities { flex-wrap: wrap; }
+#btnElapsedTimer { min-height: 44px; }
+#blackoutBtn[aria-pressed="true"] { border-color: var(--deck-accent); color: var(--deck-accent); }
+#pinOverlay { padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); overflow-y: auto; }
+#pinOverlay > div { width: 100%; max-width: 360px; padding: clamp(14px, 5vw, 24px); margin: auto; flex-shrink: 0; }
+.pin-boxes { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); width: 100%; max-width: 314px; gap: clamp(4px, 1.5vw, 10px); }
+.pin-box { width: 100%; min-width: 0; height: clamp(42px, 13vw, 52px); border-radius: 8px; }
+.pin-input-hidden { font-size: 16px; min-width: 0; }
+.pin-error { opacity: 1; transform: none; margin-bottom: 8px; }
+[hidden] { display: none !important; }
+#pinOverlay:not(.visible), .modal-dialog-container:not(.active), .sheet-panel:not(.active) { visibility: hidden; }
+.modal-dialog-container.active, #pinOverlay.visible { visibility: visible; }
+.modal-dialog-container > .modal-panel { max-height: calc(100dvh - 32px); min-width: 0; overflow-y: auto; }
+@media (max-width: 370px) {
+  .app-header > div { gap: 6px; padding-inline: 8px; }
+  .app-header #headerDeviceName { font-size: 12px; }
+  .connection-label { font-size: 10px; }
+  #trackpadGestureHint { display: none; }
+  #quickMediaDeck .quick-play-label { display: none; }
+  #segmented-group .preset-btn { font-size: 11px; }
+  #tab-media .slider-container { min-width: 40px; }
+  #tab-media button[aria-label="Decrease volume 5%"], #tab-media button[aria-label="Increase volume 5%"] { padding: 0; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .app-header > div { height: 48px; }
+  .app-nav > div { margin-bottom: 4px; padding: 2px; }
+  .app-nav .nav-item { min-height: 44px; height: 44px; flex-direction: row; gap: 4px; }
+  .remote-main { padding-block: 4px; }
+  .remote-main > .tab-panel { max-width: 960px; }
+  #tab-mouse.active { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(230px, .52fr); grid-template-rows: auto minmax(100px,1fr) auto; align-items: stretch; gap: 8px; }
+  #trackpadToolbar { grid-column: 1 / -1; }
+  #trackpad { grid-column: 1; grid-row: 2 / 4; min-height: 100px; }
+  #mouseClickRow { grid-column: 2; grid-row: 2; align-self: end; }
+  #quickMediaDeck { grid-column: 2; grid-row: 3; align-self: start; }
+  #quickMediaDeck .quick-play-label { display: none; }
+  #tab-present.active { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(220px, .9fr); gap: 8px; align-content: start; }
+  #presentHeader, #presentLaunchBtn, #slideNavigation, #presentUtilities { grid-column: 1; }
+  #presentHeader { padding: 8px 10px; }
+  #presentHeader > div > div:first-child { width: 36px; height: 36px; }
+  #presentLaunchBtn { height: 44px; }
+  #slideNavigation { grid-row: 3; position: sticky; }
+  #slideNavigation button { height: 58px; }
+  #presentUtilities { padding: 6px; }
+  #presentLaserSection { grid-column: 2; grid-row: 1 / span 4; min-width: 0; }
+  #presentPad { flex: 1 1 auto; height: auto; min-height: 120px; }
+  #tab-media.active { display: grid !important; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 8px; align-content: start; }
+  #tab-media > div:first-child { grid-column: 1 / -1; }
+  #tab-media > div:nth-child(2) { padding: 10px; gap: 8px; }
+  #tab-remote.active { display: grid !important; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  #tab-remote > div:first-child { grid-column: 1 / -1; }
+}
+@media (min-width: 850px) and (min-height: 521px) {
+  #tab-present { max-width: 680px; }
+  #tab-media, #tab-remote { max-width: 620px; }
+}
+
+/* Keep optional controls compact but discoverable, even on narrow displays. */
+#trackpadGestureHint { white-space: nowrap; padding-inline: 8px; gap: 4px; }
+#quickMediaDeck.collapsed #btnToggleQuickDeck {
+  width: auto;
+  padding-inline: 12px;
+  white-space: nowrap;
+  color: var(--deck-muted);
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: var(--deck-control);
+}
+#quickDeckChevron { flex-shrink: 0; }
+#btnSlideCounter { min-height: 44px; align-items: center; }
+#volumeControlRow .slider-container, #volumeSlider { min-height: 44px; }
+@media (max-width: 370px) {
+  #volumeControlRow {
+    display: grid;
+    grid-template-columns: repeat(3, 44px) minmax(0,1fr);
+    gap: 4px 8px;
+    padding-block: 5px;
+  }
+  #volumeControlRow .slider-container { grid-column: 1 / -1; grid-row: 2; }
+  #volumeControlRow > #volumePct { grid-column: 4; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #tab-media > div:nth-child(2) > div:first-child { padding-block: 0; gap: 12px; }
+  #tab-media > div:nth-child(2) > div:first-child > div > button { width: 60px; height: 60px; }
+  #tab-media > div:nth-child(2) > div:first-child > button { width: 48px; height: 48px; }
+  #tab-media > div:nth-child(2) > div:first-child > div > button svg { width: 27px; height: 27px; }
+  #tab-remote > div:first-child { grid-column: 1; }
+  #tab-remote > div:nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+  #tab-remote > div:nth-child(3) { grid-column: 1; grid-row: 2; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  #quickMediaDeck { flex-wrap: wrap; }
+}

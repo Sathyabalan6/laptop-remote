@@ -4,35 +4,45 @@
 function showPinOverlay() {
   const pinOverlay = document.getElementById('pinOverlay');
   const hiddenInput = document.getElementById('pinInputHidden');
-  const pinBoxes = document.querySelectorAll('.pin-box');
-  if (pinBoxes && pinBoxes.length > 0) {
-    pinBoxes.forEach(b => b.classList.remove('active-caret'));
-    pinBoxes[0].classList.add('active-caret');
-  }
-  if (typeof setBackgroundInert === 'function') setBackgroundInert(true);
-  if (pinOverlay) {
-    pinOverlay.style.display = 'flex';
-    void pinOverlay.offsetWidth;
-    pinOverlay.classList.add('visible');
-  }
+  if (!pinOverlay || pinOverlay.classList.contains('visible')) return;
+  if (typeof activeOverlay !== 'undefined' && activeOverlay) closeOverlay(activeOverlay, false, true);
+  if (history.state?.remoteOverlay) history.replaceState(null, '');
+  setBackgroundInert(true);
+  pinOverlay.style.display = 'flex';
+  pinOverlay.removeAttribute('inert');
+  pinOverlay.setAttribute('aria-hidden', 'false');
+  pinOverlay.classList.add('visible');
   if (hiddenInput) {
-    setTimeout(() => hiddenInput.focus(), 50);
+    hiddenInput.value = '';
+    hiddenInput.disabled = false;
+    setTimeout(() => { if (pinOverlay.classList.contains('visible')) hiddenInput.focus(); }, 50);
   }
+  document.querySelectorAll('.pin-box').forEach((box, index) => {
+    box.textContent = '';
+    box.classList.remove('filled');
+    box.classList.toggle('active-caret', index === 0);
+  });
+  const error = document.getElementById('pinError');
+  if (error) { error.hidden = true; error.textContent = ''; }
+  const progress = document.getElementById('pinProgress');
+  if (progress) progress.hidden = true;
 }
 
 function hidePinOverlay() {
   const pinOverlay = document.getElementById('pinOverlay');
   const hiddenInput = document.getElementById('pinInputHidden');
-  if (typeof setBackgroundInert === 'function') setBackgroundInert(false);
-  if (pinOverlay) {
-    pinOverlay.classList.remove('visible');
-    setTimeout(() => {
-      if (!pinOverlay.classList.contains('visible')) {
-        pinOverlay.style.display = 'none';
-      }
-    }, 280);
-  }
-  if (hiddenInput) hiddenInput.blur();
+  if (!pinOverlay || !pinOverlay.classList.contains('visible')) return;
+  hiddenInput?.blur();
+  pinOverlay.classList.remove('visible');
+  pinOverlay.setAttribute('inert', '');
+  pinOverlay.setAttribute('aria-hidden', 'true');
+  if (!activeOverlay) setBackgroundInert(false);
+  setTimeout(() => {
+    if (!pinOverlay.classList.contains('visible')) {
+      pinOverlay.style.display = 'none';
+      checkFirstRunOnboarding();
+    }
+  }, 280);
 }
 
 async function submitPin(pin) {
@@ -62,6 +72,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const pinBoxes = document.querySelectorAll('.pin-box');
   const pinError = document.getElementById('pinError');
   const wifiHelp = document.getElementById('wifiHelpCard');
+  const pinProgress = document.getElementById('pinProgress');
+  let pairingPending = false;
 
   if (pinOverlay && hiddenInput) {
     pinOverlay.addEventListener('click', () => {
@@ -69,6 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     hiddenInput.addEventListener('input', async e => {
+      if (pairingPending) return;
       const val = e.target.value.replace(/\D/g, '').slice(0, 6);
       e.target.value = val;
       
@@ -78,13 +91,19 @@ document.addEventListener('DOMContentLoaded', () => {
         box.classList.toggle('active-caret', idx === (val.length < 6 ? val.length : -1));
       });
       
-      if (pinError) pinError.classList.remove('visible');
+      if (pinError) { pinError.hidden = true; pinError.textContent = ''; }
       if (wifiHelp) wifiHelp.classList.add('hidden');
       
       if (val.length === 6) {
+        pairingPending = true;
         hiddenInput.blur();
+        hiddenInput.disabled = true;
+        if (pinProgress) pinProgress.hidden = false;
         vibrate(20);
         const res = await submitPin(val);
+        pairingPending = false;
+        hiddenInput.disabled = false;
+        if (pinProgress) pinProgress.hidden = true;
         if (!res.ok) {
           if (wifiHelp) {
             if (res.error === 'Connection failed') {
@@ -95,20 +114,18 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           if (pinError) {
             pinError.textContent = res.error;
-            pinError.classList.add('visible');
+            pinError.hidden = false;
           }
           vibrate([40, 40, 40]);
-          setTimeout(() => {
-            hiddenInput.value = '';
-            pinBoxes.forEach((box, idx) => {
-              box.textContent = '';
-              box.classList.remove('filled');
-              box.classList.toggle('active-caret', idx === 0);
-            });
-            if (res.error && res.error.indexOf('locked') === -1) {
-              hiddenInput.focus();
-            }
-          }, 500);
+          hiddenInput.value = '';
+          pinBoxes.forEach((box, idx) => {
+            box.textContent = '';
+            box.classList.remove('filled');
+            box.classList.toggle('active-caret', idx === 0);
+          });
+          if (res.error && !res.error.toLowerCase().includes('locked') && pinOverlay.classList.contains('visible')) {
+            hiddenInput.focus();
+          }
         }
       }
     });
@@ -139,6 +156,26 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // Restore both logical state and the initially rendered controls.
+  switchTab(currentTab, true);
+  syncQuickDeckUI();
+  document.getElementById('btnExpandTrackpad')?.addEventListener('click', () => {
+    setTrackpadFocus(!document.body.classList.contains('trackpad-focus'));
+  });
+  document.querySelector('nav[role="tablist"]')?.addEventListener('keydown', e => {
+    const order = getTabOrder();
+    const index = order.indexOf(currentTab);
+    let next;
+    if (e.key === 'ArrowLeft') next = order[(index - 1 + order.length) % order.length];
+    if (e.key === 'ArrowRight') next = order[(index + 1) % order.length];
+    if (e.key === 'Home') next = order[0];
+    if (e.key === 'End') next = order[order.length - 1];
+    if (next) {
+      e.preventDefault();
+      switchTab(next);
+      document.getElementById('tab-btn-' + next)?.focus();
+    }
+  });
   // Initialize socket & preset UI state
   setPreset(currentPreset, true);
   connectSocket(localStorage.getItem('session_token') || '');
@@ -168,12 +205,14 @@ function closeOnboardingModal(markSeen = false) {
   }
 }
 
+let onboardingTimer;
 function checkFirstRunOnboarding() {
   if (typeof localStorage !== 'undefined' && !localStorage.getItem('onboarding_seen')) {
-    setTimeout(() => {
+    clearTimeout(onboardingTimer);
+    onboardingTimer = setTimeout(() => {
       const pinOverlay = document.getElementById('pinOverlay');
       const isPinActive = pinOverlay && pinOverlay.classList.contains('visible');
-      if (!isPinActive) {
+      if (!isPinActive && !activeOverlay && !localStorage.getItem('onboarding_seen') && document.getElementById('statusLabel')?.textContent === 'Connected') {
         openOnboardingModal();
       }
     }, 700);

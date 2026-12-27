@@ -165,7 +165,10 @@ async function toggleBlackout() {
   if (!(await socketSend('blackout', { on: !blackoutActive }))) return;
   blackoutActive = !blackoutActive;
   const btn = document.getElementById('blackoutBtn');
-  if (btn) btn.classList.toggle('active', blackoutActive);
+  if (btn) {
+    btn.classList.toggle('active', blackoutActive);
+    btn.setAttribute('aria-pressed', String(blackoutActive));
+  }
   vibrate(15);
 }
 
@@ -254,6 +257,14 @@ document.addEventListener('DOMContentLoaded', () => {
   presentPad.addEventListener('touchend', endPointer, { passive: false });
   presentPad.addEventListener('touchcancel', endPointer, { passive: false });
 
+  const toggle = document.getElementById('btnToggleLaserPad');
+  toggle?.addEventListener('click', () => {
+    const expanded = toggle.getAttribute('aria-expanded') === 'true';
+    toggle.setAttribute('aria-expanded', String(!expanded));
+    toggle.textContent = expanded ? 'Show pad' : 'Hide pad';
+    presentPad.hidden = expanded;
+    if (expanded && laserAvailable) socketSend('pointer_off');
+  });
   applyLaserAvailability();
 });
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Remote Deck</title>
+  <title>Laptop Remote</title>
   <meta name="theme-color" content="#131315">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -33,13 +33,13 @@
 <body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-[100dvh]">
 
   <!-- Apple HIG Translucent Header with Live Status -->
-  <header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl border-b border-white/[0.08] shadow-[0_1px_8px_rgba(0,0,0,0.35)] pt-safe">
+  <header class="app-header relative z-50 bg-surface/85 backdrop-blur-xl border-b border-white/[0.08] shadow-[0_1px_8px_rgba(0,0,0,0.35)] pt-safe">
     <div class="h-14 px-4 flex items-center justify-between gap-2">
       <!-- Left: Status dot + Host name -->
       <div class="flex items-center gap-2.5 min-w-0">
-        <span class="w-2.5 h-2.5 rounded-full bg-tertiary animate-pulse shrink-0" id="statusDot"></span>
-        <span class="font-headline-sm text-sm font-semibold text-on-surface tracking-tight truncate max-w-[190px]" id="headerDeviceName">Remote Deck</span>
-        <span id="statusLabel" class="sr-only">Connected</span>
+        <span class="status-dot pairing shrink-0" id="statusDot" aria-hidden="true"></span>
+        <span class="font-headline-sm text-sm font-semibold text-on-surface tracking-tight truncate max-w-[190px]" id="headerDeviceName">Laptop Remote</span>
+        <span id="statusLabel" class="connection-label" role="status" aria-live="polite">Connecting</span>
         <span id="headerTitle" class="sr-only">Trackpad</span>
       </div>
 
@@ -65,13 +65,13 @@
   </header>
 
   <!-- Main Multi-Tab Viewport (4 Tabs: Trackpad · Media · Remote · Present) -->
-  <main class="flex-1 flex flex-col relative w-full pt-[calc(3.5rem+env(safe-area-inset-top,0px))] pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] bg-surface">
+  <main class="remote-main flex-1 flex flex-col relative w-full bg-surface">
 
     <!-- Offline Connection Notice Banner (In Flow, never covers controls) -->
     <div id="waylandWarning" hidden role="alert" class="p-3 text-xs text-error">Wayland input is unavailable. Start ydotoold or configure a supported native input tool on the laptop.</div>
-  <div class="banner w-full bg-amber-500/20 text-amber-200 border-b border-amber-500/30 px-4 py-2 mb-2 flex items-center justify-between text-xs backdrop-blur-md" id="connBanner" style="display:none;">
-      <span>⚠️ No connection — check same Wi-Fi network</span>
-      <button class="px-3.5 py-1.5 min-h-[36px] rounded-full bg-amber-500/30 hover:bg-amber-500/50 flex items-center gap-1.5 font-semibold text-white transition-all active:scale-95" onclick="checkConnection()" type="button">
+  <div class="banner w-full bg-amber-500/20 text-amber-200 border-b border-amber-500/30 px-4 py-2 mb-2 flex items-center justify-between text-xs backdrop-blur-md" id="connBanner" role="alert" style="display:none;">
+      <span>Connection lost — check Wi-Fi</span>
+      <button class="px-3.5 py-1.5 min-h-[44px] rounded-full bg-amber-500/30 hover:bg-amber-500/50 flex items-center gap-1.5 font-semibold text-white transition-all active:scale-95" onclick="checkConnection()" type="button">
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path></svg>
         <span>Retry</span>
       </button>
@@ -80,21 +80,21 @@
     <!-- ───────────────────────────────────────────────────────────── -->
     <!-- TAB 1: PRECISION TRACKPAD                                     -->
     <!-- ───────────────────────────────────────────────────────────── -->
-    <div class="tab-panel active flex-col w-full h-full flex-1 px-4 pb-4 gap-y-2.5 select-none" id="tab-mouse" role="tabpanel" aria-labelledby="tab-btn-mouse">
+    <div class="tab-panel active flex-col w-full flex-1 px-4 pb-4 gap-y-2.5 select-none" id="tab-mouse" role="tabpanel" aria-labelledby="tab-btn-mouse">
       
       <!-- Top Subheader: Gesture Cheat Pill + Sensitivity Popover Pill -->
-      <div class="flex items-center justify-between px-1 relative z-20">
+      <div id="trackpadToolbar" class="flex items-center justify-between gap-2 px-1 relative z-20">
         <!-- Persistent Gesture Cheat Indicator -->
-        <div class="flex items-center gap-1.5 text-xs text-on-surface-variant font-medium bg-surface-container-low/70 px-3 py-1.5 rounded-full border border-white/[0.04]">
-          <span>👆 Move</span>
+        <div id="trackpadGestureHint" class="flex items-center gap-1.5 text-xs text-on-surface-variant font-medium bg-surface-container-low/70 px-3 py-1.5 rounded-full border border-white/[0.04]">
+          <span>Move</span>
           <span class="opacity-40">·</span>
-          <span>👇 Tap</span>
+          <span>Tap</span>
           <span class="opacity-40">·</span>
-          <span>✌️ Scroll</span>
+          <span>Scroll</span>
         </div>
 
-        <!-- Sensitivity Slider Toggle Pill -->
-        <div class="relative">
+        <!-- Trackpad settings and expansion -->
+        <div class="relative trackpad-tools">
           <button id="btnSpeedPill" class="h-10 px-3.5 min-h-[44px] min-w-[44px] rounded-full bg-surface-container-high hover:bg-surface-variant text-on-surface text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all border border-white/[0.06] active:scale-95" onclick="toggleSpeedPopover(event)" type="button" aria-expanded="false" aria-controls="speedPopover" aria-label="Adjust pointer sensitivity">
             <svg class="w-3.5 h-3.5 text-secondary" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
             <span class="text-outline text-xs font-medium">Sens</span>
@@ -139,6 +139,9 @@
             </div>
           </div>
         </div>
+        <button id="btnExpandTrackpad" class="remote-icon-button" type="button" aria-label="Expand trackpad" aria-pressed="false" title="Expand trackpad">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>
+        </button>
       </div>
 
       <!-- Large Fluid Trackpad Surface -->
@@ -175,38 +178,8 @@
         </div>
       </div>
 
-      <!-- Floating Quick Media Deck (Proposal 1: Nested Floating Deck) -->
-      <div id="quickMediaDeck" class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-2xl bg-surface-container-high/85 backdrop-blur-xl border border-white/[0.08] shadow-[0_4px_16px_rgba(0,0,0,0.35)] transition-all duration-200">
-        <div class="flex items-center gap-1.5">
-          <!-- ⏪ -10s -->
-          <button class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-surface-variant/70 hover:bg-surface-bright active:scale-90 transition-all flex items-center justify-center text-on-surface" onclick="send('skip_back')" type="button" aria-label="Skip back 10 seconds">
-            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 19 2 12 11 5 11 19"></polygon><polygon points="22 19 13 12 22 5 22 19"></polygon></svg>
-          </button>
-          <!-- ⏯ Play/Pause -->
-          <button class="h-10 px-3.5 min-h-[40px] rounded-xl bg-primary text-white font-semibold text-xs active:scale-95 transition-all flex items-center gap-1.5 shadow-sm" onclick="send('play_pause')" type="button" aria-label="Play or pause">
-            <svg class="w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-            <span>Play/Pause</span>
-          </button>
-          <!-- ⏩ +10s -->
-          <button class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-surface-variant/70 hover:bg-surface-bright active:scale-90 transition-all flex items-center justify-center text-on-surface" onclick="send('skip_forward')" type="button" aria-label="Skip forward 10 seconds">
-            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"></polygon><polygon points="2 19 11 12 2 5 2 19"></polygon></svg>
-          </button>
-        </div>
-
-        <div class="flex items-center gap-1">
-          <!-- 🔇 Mute -->
-          <button class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-surface-variant/70 hover:bg-surface-bright active:scale-90 transition-all flex items-center justify-center text-secondary" onclick="send('mute')" type="button" aria-label="Toggle mute">
-            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><line x1="22" y1="9" x2="16" y2="15"></line><line x1="16" y1="9" x2="22" y2="15"></line></svg>
-          </button>
-          <!-- Minimize / Expand Quick Deck -->
-          <button class="w-8 h-8 min-w-[32px] min-h-[32px] rounded-lg text-outline hover:text-on-surface flex items-center justify-center transition-all" id="btnToggleQuickDeck" onclick="toggleQuickDeck()" type="button" aria-label="Toggle Quick Deck" title="Minimize / Expand Media Deck">
-            <svg class="w-3.5 h-3.5 transition-transform duration-200" id="quickDeckChevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
-          </button>
-        </div>
-      </div>
-
       <!-- Bottom Tactile Click Buttons Row with Drag Lock -->
-      <div class="w-full grid grid-cols-12 gap-2 pt-0.5">
+      <div id="mouseClickRow" class="w-full grid grid-cols-12 gap-2 pt-0.5">
         <!-- Left Click (38%) -->
         <button class="col-span-5 h-14 min-h-[44px] rounded-2xl bg-surface-container-high hover:bg-surface-variant active:bg-surface-bright shadow-md flex items-center justify-between px-3.5 transition-all active:scale-[0.98] outline-none border border-white/[0.06]" id="btnPrimary" onclick="click_btn('left')" type="button" aria-label="Left click">
           <span class="font-headline-sm text-sm font-semibold text-on-surface">Left</span>
@@ -230,6 +203,37 @@
         </button>
       </div>
 
+
+      <!-- Floating Quick Media Deck (Proposal 1: Nested Floating Deck) -->
+      <div id="quickMediaDeck" class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-2xl bg-surface-container-high/85 backdrop-blur-xl border border-white/[0.08] shadow-[0_4px_16px_rgba(0,0,0,0.35)] transition-all duration-200">
+        <div class="flex items-center gap-1.5">
+          <!-- ⏪ -10s -->
+          <button class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-surface-variant/70 hover:bg-surface-bright active:scale-90 transition-all flex items-center justify-center text-on-surface" onclick="send('skip_back')" type="button" aria-label="Skip back 10 seconds">
+            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 19 2 12 11 5 11 19"></polygon><polygon points="22 19 13 12 22 5 22 19"></polygon></svg>
+          </button>
+          <!-- ⏯ Play/Pause -->
+          <button class="h-10 px-3.5 min-h-[40px] rounded-xl bg-primary text-on-primary font-semibold text-xs active:scale-95 transition-all flex items-center gap-1.5 shadow-sm" onclick="send('play_pause')" type="button" aria-label="Play or pause">
+            <svg class="w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4v16l11-8z"/><path d="M16 5h2v14h-2zm4 0h2v14h-2z"/></svg>
+            <span class="quick-play-label">Play/Pause</span>
+          </button>
+          <!-- ⏩ +10s -->
+          <button class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-surface-variant/70 hover:bg-surface-bright active:scale-90 transition-all flex items-center justify-center text-on-surface" onclick="send('skip_forward')" type="button" aria-label="Skip forward 10 seconds">
+            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"></polygon><polygon points="2 19 11 12 2 5 2 19"></polygon></svg>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <!-- 🔇 Mute -->
+          <button class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl bg-surface-variant/70 hover:bg-surface-bright active:scale-90 transition-all flex items-center justify-center text-secondary" onclick="send('mute')" type="button" aria-label="Toggle mute">
+            <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><line x1="22" y1="9" x2="16" y2="15"></line><line x1="16" y1="9" x2="22" y2="15"></line></svg>
+          </button>
+          <!-- Minimize / Expand Quick Deck -->
+          <button class="w-8 h-8 min-w-[32px] min-h-[32px] rounded-lg text-outline hover:text-on-surface flex items-center justify-center transition-all" id="btnToggleQuickDeck" aria-controls="quickMediaDeck" aria-expanded="false" onclick="toggleQuickDeck()" type="button" aria-label="Toggle Quick Deck" title="Minimize / Expand Media Deck">
+            <span class="quick-deck-label">Quick media</span><svg class="w-3.5 h-3.5 transition-transform duration-200" id="quickDeckChevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+      </div>
+
     </div>
 
     <!-- ───────────────────────────────────────────────────────────── -->
@@ -244,7 +248,7 @@
             <button class="preset-btn flex-1 h-11 min-h-[44px] py-2 px-2 rounded-full bg-surface-variant text-primary font-semibold text-xs text-center shadow-[0_2px_8px_rgba(0,0,0,0.45)] transition-all active truncate" id="preset-btn-universal" role="radio" aria-checked="true" onclick="setPreset('universal')" type="button">
               Universal
             </button>
-            <button class="preset-btn flex-1 h-11 min-h-[44px] py-2 px-2 rounded-full text-on-surface-variant font-semibold text-xs text-center hover:text-on-surface transition-all truncate" id="preset-btn-youtube_hotstar" role="radio" aria-checked="false" onclick="setPreset('youtube_hotstar')" type="button">
+            <button class="preset-btn flex-1 h-11 min-h-[44px] py-2 px-2 rounded-full text-on-surface-variant font-semibold text-xs text-center hover:text-on-surface transition-all truncate" id="preset-btn-youtube_hotstar" aria-label="YouTube / Hotstar" role="radio" aria-checked="false" onclick="setPreset('youtube_hotstar')" type="button">
               YouTube / Hotstar
             </button>
             <button class="preset-btn flex-1 h-11 min-h-[44px] py-2 px-2 rounded-full text-on-surface-variant font-semibold text-xs text-center hover:text-on-surface transition-all truncate" id="preset-btn-vlc" role="radio" aria-checked="false" onclick="setPreset('vlc')" type="button">
@@ -275,10 +279,9 @@
           <!-- Center Play/Pause Luminous Hub -->
           <div class="relative flex items-center justify-center">
             <div class="absolute inset-0 rounded-full bg-secondary-container/20 blur-xl scale-125 pointer-events-none"></div>
-            <button aria-label="Toggle Playback" class="relative w-20 h-20 min-w-[44px] min-h-[44px] rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shadow-[0_8px_24px_rgba(94,92,230,0.45)] transition-all active:scale-95 hover:shadow-[0_12px_28px_rgba(62,144,255,0.6)]" id="playPauseBtn" onclick="send('play_pause')" type="button">
+            <button aria-label="Play or pause" title="Toggle playback (player state is not available)" class="relative w-20 h-20 min-w-[44px] min-h-[44px] rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shadow-[0_8px_24px_rgba(94,92,230,0.45)] transition-all active:scale-95 hover:shadow-[0_12px_28px_rgba(62,144,255,0.6)]" id="playPauseBtn" onclick="send('play_pause')" type="button">
               <svg id="playIconSvg" class="w-9 h-9" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="6" y="4" width="4" height="16" rx="1.5"></rect>
-                <rect x="14" y="4" width="4" height="16" rx="1.5"></rect>
+                <path d="M3 4v16l11-8z"/><path d="M16 5h2v14h-2zm4 0h2v14h-2z"/>
               </svg>
             </button>
           </div>
@@ -306,7 +309,7 @@
         </div>
 
         <!-- Volume Row with Step Buttons (-5% / +5%) & Mute -->
-        <div class="w-full bg-surface-container-low/80 rounded-xl px-2.5 py-2 flex items-center gap-2 border border-white/[0.04]">
+        <div id="volumeControlRow" class="w-full bg-surface-container-low/80 rounded-xl px-2.5 py-2 flex items-center gap-2 border border-white/[0.04]">
           <button class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-surface-variant/60 hover:bg-surface-variant text-secondary flex items-center justify-center transition-all active:scale-90 shrink-0" id="mute-toggle" onclick="send('mute')" type="button" aria-pressed="false" aria-label="Toggle mute">
             <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><line x1="22" y1="9" x2="16" y2="15"></line><line x1="16" y1="9" x2="22" y2="15"></line></svg>
           </button>
@@ -331,12 +334,6 @@
           <span class="text-xs font-bold text-secondary min-w-[2.2rem] text-right" id="volumePct">50%</span>
         </div>
 
-        <!-- Relative controls: player shortcuts cannot report exact speed. -->
-        <div class="w-full flex items-center justify-between gap-2 pt-0.5">
-          <span class="text-xs text-on-surface-variant">Adjust playback rate</span>
-          <button data-action="speed_down" onclick="setPlaybackSpeed('down')" class="px-3 h-8 rounded-full bg-surface-variant text-xs font-semibold" type="button">Slower</button>
-          <button data-action="speed_up" onclick="setPlaybackSpeed('up')" class="px-3 h-8 rounded-full bg-surface-variant text-xs font-semibold" type="button">Faster</button>
-        </div>
 
       </div>
 
@@ -344,7 +341,7 @@
       <div class="w-full flex flex-col gap-2.5">
         <div class="flex items-center justify-between px-1">
           <span class="text-xs font-semibold text-on-surface">Playback &amp; Video Actions</span>
-          <span class="text-xs text-outline font-medium" id="mediaShortcutHint">Preset Actions</span>
+          <span class="text-xs text-outline font-medium" id="mediaShortcutHint">Available for preset</span>
         </div>
 
         <div class="grid grid-cols-3 gap-2" id="mediaShortcutGrid">
@@ -489,7 +486,7 @@
           <span class="text-xs font-semibold text-on-surface">Productivity Macros</span>
           <span class="text-xs text-outline font-medium">OS Shortcuts</span>
         </div>
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-2 gap-2">
           <!-- Copy -->
           <button class="h-12 min-h-[44px] rounded-xl bg-surface-container hover:bg-surface-container-high active:scale-95 transition-all flex items-center justify-center gap-1.5 border border-white/[0.05]" onclick="send_raw_key('copy')" type="button" aria-label="Copy">
             <svg class="w-4 h-4 text-primary" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
@@ -511,6 +508,9 @@
             <span class="text-xs font-semibold">Capture</span>
           </button>
           <!-- Close Window -->
+        </div>
+        <div class="system-action-heading text-xs font-semibold text-on-surface-variant">System actions</div>
+        <div class="grid grid-cols-2 gap-2">
           <button class="macro-btn h-12 min-h-[44px] rounded-xl bg-surface-container hover:bg-surface-container-high active:scale-95 transition-all flex items-center justify-center gap-1.5 border border-white/[0.05]" id="btnCloseWin" onclick="confirmMacro(this, 'close_window', 'Close Win')" type="button" aria-label="Close window">
             <svg class="w-4 h-4 text-error" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="9" x2="15" y2="15"></line><line x1="15" y1="9" x2="9" y2="15"></line></svg>
             <span class="text-xs font-semibold text-error">Close Win</span>
@@ -531,7 +531,7 @@
     <div class="tab-panel flex-col w-full px-4 pb-4 gap-y-3.5" id="tab-present" role="tabpanel" aria-labelledby="tab-btn-present">
       
       <!-- Deck Header, Slide Counter & ⋯ Menu -->
-      <div class="bg-surface-container-high rounded-2xl p-4 shadow-sm flex items-center justify-between border border-white/[0.06]">
+      <div id="presentHeader" class="bg-surface-container-high rounded-2xl p-4 shadow-sm flex items-center justify-between border border-white/[0.06]">
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-12 h-12 rounded-xl bg-surface-container-highest flex items-center justify-center shrink-0 text-primary">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
@@ -540,11 +540,11 @@
             <div class="flex items-center gap-1.5">
               <span class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Presentation</span>
             </div>
-            <div class="flex items-baseline gap-1 mt-0.5 cursor-pointer active:scale-95 transition-transform" onclick="openSlidePickerModal()" title="Tap to set local slide counter">
+            <button type="button" id="btnSlideCounter" class="flex items-baseline gap-1 mt-0.5 cursor-pointer active:scale-95 transition-transform" onclick="openSlidePickerModal()" title="Set local slide counter" aria-label="Set local slide counter">
               <span class="text-xs text-on-surface-variant font-medium">Slide estimate</span>
               <span class="font-headline-md text-xl font-bold text-on-surface underline decoration-white/20 underline-offset-4" id="slideCounter">1</span>
               <svg class="w-3 h-3 text-on-surface-variant opacity-60 ml-0.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-            </div>
+            </button>
           </div>
         </div>
 
@@ -570,6 +570,37 @@
         <span class="font-headline-sm text-sm font-semibold text-on-secondary-container">Play Slideshow</span>
       </button>
 
+      <!-- Asymmetric Slide Navigation Controls: Prev (30%) vs Next (70%) -->
+      <div id="slideNavigation" class="grid grid-cols-10 gap-2.5 pt-1">
+        <button class="col-span-3 h-20 min-h-[44px] rounded-2xl bg-surface-container-high hover:bg-surface-variant active:scale-[0.97] transition-all flex flex-col items-center justify-center gap-1 shadow-sm border border-white/[0.06]" id="btnPrevSlide" onclick="slideCtrl('prev_slide')" type="button" aria-label="Previous Slide">
+          <svg class="text-on-surface" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+          <span class="text-xs font-semibold text-on-surface">Prev</span>
+        </button>
+        <button class="col-span-7 h-20 min-h-[44px] rounded-2xl bg-primary-container hover:bg-primary-container/90 active:scale-[0.97] transition-all flex items-center justify-center gap-2 shadow-md border border-white/[0.08]" id="btnNextSlide" onclick="slideCtrl('next_slide')" type="button" aria-label="Next Slide">
+          <span class="font-headline-sm text-base font-bold text-on-primary-container">Next Slide</span>
+          <svg class="text-on-primary-container" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+        </button>
+      </div>
+
+      <!-- Presenter Utility Toolbar: Elapsed Timer & Blank Screen -->
+      <div id="presentUtilities" class="bg-surface-container rounded-2xl p-2.5 shadow-sm flex items-center justify-between gap-2 border border-white/[0.06]">
+        <!-- Interactive Timer Pill: Tap to Pause/Resume, Double-tap to Reset -->
+        <button class="flex items-center gap-2 px-3.5 py-1.5 min-h-[40px] rounded-full bg-surface-container-high hover:bg-surface-variant active:scale-95 transition-all shrink-0 border border-white/[0.04] cursor-pointer text-left" id="btnElapsedTimer" onclick="togglePresentationTimer()" ondblclick="resetPresentationTimer()" type="button" aria-label="Toggle presentation timer" title="Tap to pause/resume, double-tap to reset">
+          <div class="w-7 h-7 rounded-full bg-tertiary-container/30 flex items-center justify-center text-tertiary">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          </div>
+          <div class="flex flex-col">
+            <span class="text-[11px] text-on-surface-variant leading-none font-medium" id="timerLabel">Elapsed</span>
+            <span class="font-headline-sm text-sm font-semibold text-tertiary tracking-tight leading-tight" id="elapsedTimer">00:00</span>
+          </div>
+        </button>
+
+        <button class="h-11 px-5 min-h-[44px] rounded-full bg-surface-variant/80 hover:bg-surface-bright active:scale-95 transition-all flex items-center gap-2 text-on-surface border border-white/[0.04]" id="blackoutBtn" aria-pressed="false" onclick="toggleBlackout()" title="Blackout Display" type="button" aria-label="Blank screen">
+          <svg id="blackoutIcon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+          <span class="text-xs font-semibold" id="blackoutLabel">Blank Screen</span>
+        </button>
+      </div>
+
       <!-- Laser Pointer Pad (Only shown when laserAvailable is true) -->
       <div class="flex flex-col gap-1.5" id="presentLaserSection" style="display:none;">
         <div class="flex items-center justify-between px-1">
@@ -577,9 +608,9 @@
             <span class="w-2 h-2 rounded-full bg-error"></span>
             <span class="text-xs font-semibold text-on-surface">Laser Pointer</span>
           </div>
-          <span class="text-xs text-on-surface-variant">Drag to project</span>
+          <button type="button" id="btnToggleLaserPad" class="laser-toggle" aria-expanded="true" aria-controls="presentPad">Hide pad</button>
         </div>
-        
+
         <div class="relative w-full h-72 min-h-[280px] sm:h-96 sm:min-h-[360px] rounded-2xl bg-surface-container-low overflow-hidden cursor-crosshair touch-none select-none flex items-center justify-center shadow-inner border border-white/[0.06]" id="presentPad" role="application" aria-label="Laser pointer surface">
           <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20">
             <div class="w-full h-[1px] bg-outline"></div>
@@ -598,37 +629,6 @@
         </div>
       </div>
 
-      <!-- Asymmetric Slide Navigation Controls: Prev (30%) vs Next (70%) -->
-      <div class="grid grid-cols-10 gap-2.5 pt-1">
-        <button class="col-span-3 h-20 min-h-[44px] rounded-2xl bg-surface-container-high hover:bg-surface-variant active:scale-[0.97] transition-all flex flex-col items-center justify-center gap-1 shadow-sm border border-white/[0.06]" id="btnPrevSlide" onclick="slideCtrl('prev_slide')" type="button" aria-label="Previous Slide">
-          <svg class="text-on-surface" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
-          <span class="text-xs font-semibold text-on-surface">Prev</span>
-        </button>
-        <button class="col-span-7 h-20 min-h-[44px] rounded-2xl bg-primary-container hover:bg-primary-container/90 active:scale-[0.97] transition-all flex items-center justify-center gap-2 shadow-md border border-white/[0.08]" id="btnNextSlide" onclick="slideCtrl('next_slide')" type="button" aria-label="Next Slide">
-          <span class="font-headline-sm text-base font-bold text-on-primary-container">Next Slide</span>
-          <svg class="text-on-primary-container" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-        </button>
-      </div>
-
-      <!-- Presenter Utility Toolbar: Elapsed Timer & Blank Screen -->
-      <div class="bg-surface-container rounded-2xl p-2.5 shadow-sm flex items-center justify-between gap-2 border border-white/[0.06]">
-        <!-- Interactive Timer Pill: Tap to Pause/Resume, Double-tap to Reset -->
-        <button class="flex items-center gap-2 px-3.5 py-1.5 min-h-[40px] rounded-full bg-surface-container-high hover:bg-surface-variant active:scale-95 transition-all shrink-0 border border-white/[0.04] cursor-pointer text-left" id="btnElapsedTimer" onclick="togglePresentationTimer()" ondblclick="resetPresentationTimer()" type="button" aria-label="Toggle presentation timer" title="Tap to pause/resume, double-tap to reset">
-          <div class="w-7 h-7 rounded-full bg-tertiary-container/30 flex items-center justify-center text-tertiary">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-          </div>
-          <div class="flex flex-col">
-            <span class="text-[11px] text-on-surface-variant leading-none font-medium" id="timerLabel">Elapsed</span>
-            <span class="font-headline-sm text-sm font-semibold text-tertiary tracking-tight leading-tight" id="elapsedTimer">00:00</span>
-          </div>
-        </button>
-
-        <button class="h-11 px-5 min-h-[44px] rounded-full bg-surface-variant/80 hover:bg-surface-bright active:scale-95 transition-all flex items-center gap-2 text-on-surface border border-white/[0.04]" id="blackoutBtn" onclick="toggleBlackout()" title="Blackout Display" type="button" aria-label="Blank screen">
-          <svg id="blackoutIcon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-          <span class="text-xs font-semibold" id="blackoutLabel">Blank Screen</span>
-        </button>
-      </div>
-
     </div>
 
   </main>
@@ -636,11 +636,11 @@
   <!-- ───────────────────────────────────────────────────────────── -->
   <!-- APPLE HIG TRANSLUCENT DOCK (4 Tabs: Trackpad · Media · Remote · Present) -->
   <!-- ───────────────────────────────────────────────────────────── -->
-  <nav class="fixed bottom-0 inset-x-0 z-50 pb-safe pointer-events-none flex justify-center" role="tablist" aria-label="Main Navigation">
+  <nav class="app-nav relative z-50 pb-safe pointer-events-none flex justify-center" role="tablist" aria-label="Main Navigation">
     <div class="pointer-events-auto mb-4 mx-4 px-2 py-1.5 rounded-full bg-surface-container/85 backdrop-blur-2xl shadow-[0_12px_36px_rgba(0,0,0,0.60)] flex items-center gap-1 border border-white/[0.1]">
       
       <!-- Tab 1: Trackpad -->
-      <button class="nav-item active flex flex-col items-center justify-center w-16 h-12 min-w-[52px] min-h-[44px] rounded-full transition-all bg-surface-variant text-primary shadow-[0_2px_8px_rgba(0,0,0,0.35)]" id="tab-btn-mouse" role="tab" aria-selected="true" onclick="switchTab('mouse')">
+      <button class="nav-item active flex flex-col items-center justify-center w-16 h-12 min-w-[52px] min-h-[44px] rounded-full transition-all bg-surface-variant text-primary shadow-[0_2px_8px_rgba(0,0,0,0.35)]" id="tab-btn-mouse" role="tab" aria-controls="tab-mouse" tabindex="0" aria-selected="true" onclick="switchTab('mouse')">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="5" y="2" width="14" height="20" rx="7"></rect>
           <line x1="12" y1="6" x2="12" y2="10"></line>
@@ -649,7 +649,7 @@
       </button>
 
       <!-- Tab 2: Media -->
-      <button class="nav-item flex flex-col items-center justify-center w-16 h-12 min-w-[52px] min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface transition-all" id="tab-btn-media" role="tab" aria-selected="false" onclick="switchTab('media')">
+      <button class="nav-item flex flex-col items-center justify-center w-16 h-12 min-w-[52px] min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface transition-all" id="tab-btn-media" role="tab" aria-controls="tab-media" tabindex="-1" aria-selected="false" onclick="switchTab('media')">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"></circle>
           <polygon points="10 8 16 12 10 16 10 8" fill="currentColor"></polygon>
@@ -658,7 +658,7 @@
       </button>
 
       <!-- Tab 3: Remote & Keys -->
-      <button class="nav-item flex flex-col items-center justify-center w-16 h-12 min-w-[52px] min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface transition-all" id="tab-btn-remote" role="tab" aria-selected="false" onclick="switchTab('remote')">
+      <button class="nav-item flex flex-col items-center justify-center w-16 h-12 min-w-[52px] min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface transition-all" id="tab-btn-remote" role="tab" aria-controls="tab-remote" tabindex="-1" aria-selected="false" onclick="switchTab('remote')">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="2" y="4" width="20" height="16" rx="2"></rect>
           <line x1="6" y1="8" x2="6" y2="8"></line>
@@ -674,7 +674,7 @@
       </button>
 
       <!-- Tab 4: Present -->
-      <button class="nav-item flex flex-col items-center justify-center w-16 h-12 min-w-[52px] min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface transition-all" id="tab-btn-present" role="tab" aria-selected="false" onclick="switchTab('present')">
+      <button class="nav-item flex flex-col items-center justify-center w-16 h-12 min-w-[52px] min-h-[44px] rounded-full text-on-surface-variant hover:text-on-surface transition-all" id="tab-btn-present" role="tab" aria-controls="tab-present" tabindex="-1" aria-selected="false" onclick="switchTab('present')">
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="18" height="14" rx="2"></rect>
           <line x1="8" y1="21" x2="16" y2="21"></line>
@@ -690,7 +690,7 @@
   <!-- SLIDE NUMBER PICKER MODAL (NATIVE GLASS STEPPER)             -->
   <!-- ───────────────────────────────────────────────────────────── -->
   <div class="overlay-backdrop" id="slidePickerModalBackdrop" onclick="closeSlidePickerModal()"></div>
-  <div class="modal-dialog-container" id="slidePickerModal" role="dialog" aria-modal="true" aria-labelledby="slidePickerTitle" onclick="if (event.target === this) closeSlidePickerModal()">
+  <div class="modal-dialog-container" id="slidePickerModal" role="dialog" inert aria-hidden="true" aria-modal="true" aria-labelledby="slidePickerTitle" onclick="if (event.target === this) closeSlidePickerModal()">
     <div class="modal-panel w-full max-w-xs bg-surface-container/95 backdrop-blur-2xl rounded-3xl p-5 shadow-2xl border border-white/[0.1] flex flex-col items-center gap-4 text-center">
       <h3 class="font-headline-sm text-base font-bold text-on-surface" id="slidePickerTitle">Set Local Slide Counter</h3>
       
@@ -712,14 +712,14 @@
   <!-- FIRST-RUN ONBOARDING GESTURE TUTORIAL MODAL                   -->
   <!-- ───────────────────────────────────────────────────────────── -->
   <div class="overlay-backdrop" id="onboardingModalBackdrop" onclick="closeOnboardingModal()"></div>
-  <div class="modal-dialog-container" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle" onclick="if (event.target === this) closeOnboardingModal()">
+  <div class="modal-dialog-container" id="onboardingModal" role="dialog" inert aria-hidden="true" aria-modal="true" aria-labelledby="onboardingTitle" onclick="if (event.target === this) closeOnboardingModal()">
     <div class="modal-panel w-full max-w-sm bg-surface-container/95 backdrop-blur-2xl rounded-3xl p-6 shadow-2xl border border-white/[0.1] flex flex-col gap-4 text-center">
       <div class="w-14 h-14 rounded-2xl bg-primary/20 text-primary mx-auto flex items-center justify-center">
         <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="7"></rect><line x1="12" y1="6" x2="12" y2="10"></line></svg>
       </div>
 
       <div class="flex flex-col gap-1">
-        <h2 class="font-headline-sm text-lg font-bold text-on-surface" id="onboardingTitle">Welcome to Remote Deck</h2>
+        <h2 class="font-headline-sm text-lg font-bold text-on-surface" id="onboardingTitle">Welcome to Laptop Remote</h2>
         <p class="text-xs text-on-surface-variant">Here are 3 power-gestures to master your remote:</p>
       </div>
 
@@ -758,7 +758,7 @@
   <!-- QUICK HELP & GESTURES CHEAT SHEET MODAL                       -->
   <!-- ───────────────────────────────────────────────────────────── -->
   <div class="overlay-backdrop" id="helpModalBackdrop" onclick="closeHelpModal()"></div>
-  <div class="modal-dialog-container" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle" onclick="if (event.target === this) closeHelpModal()">
+  <div class="modal-dialog-container" id="helpModal" role="dialog" inert aria-hidden="true" aria-modal="true" aria-labelledby="helpModalTitle" onclick="if (event.target === this) closeHelpModal()">
     <div class="modal-panel w-full max-w-sm bg-surface-container/95 backdrop-blur-2xl rounded-3xl p-5 shadow-2xl border border-white/[0.1] flex flex-col gap-4 max-h-[85vh] overflow-y-auto">
       <!-- Header -->
       <div class="flex items-center justify-between">
@@ -845,7 +845,7 @@
   <!-- SETTINGS MODAL DIALOG                                         -->
   <!-- ───────────────────────────────────────────────────────────── -->
   <div class="overlay-backdrop" id="settingsModalBackdrop" onclick="closeSettingsModal()"></div>
-  <div class="modal-dialog-container" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" onclick="if (event.target === this) closeSettingsModal()">
+  <div class="modal-dialog-container" id="settingsModal" role="dialog" inert aria-hidden="true" aria-modal="true" aria-labelledby="settingsModalTitle" onclick="if (event.target === this) closeSettingsModal()">
     <div class="modal-panel w-full max-w-sm bg-surface-container/95 backdrop-blur-2xl rounded-3xl p-5 shadow-2xl border border-white/[0.1] flex flex-col gap-4">
       <!-- Modal Header -->
       <div class="flex items-center justify-between">
@@ -942,7 +942,7 @@
   <!-- PRESETS MANAGER MODAL DIALOG                                 -->
   <!-- ───────────────────────────────────────────────────────────── -->
   <div class="overlay-backdrop" id="presetsModalBackdrop" onclick="closePresetsModal()"></div>
-  <div class="modal-dialog-container" id="presetsModal" role="dialog" aria-modal="true" aria-labelledby="presetsModalTitle" onclick="if (event.target === this) closePresetsModal()">
+  <div class="modal-dialog-container" id="presetsModal" role="dialog" inert aria-hidden="true" aria-modal="true" aria-labelledby="presetsModalTitle" onclick="if (event.target === this) closePresetsModal()">
     <div class="modal-panel w-full max-w-sm bg-surface-container/95 backdrop-blur-2xl rounded-3xl p-5 shadow-2xl border border-white/[0.1] flex flex-col gap-4 max-h-[85vh]">
       <!-- Header -->
       <div class="flex items-center justify-between">
@@ -990,12 +990,12 @@
   </div>
 
   <!-- Apple HIG Pairing Modal Dialog -->
-  <div class="pin-overlay fixed inset-0 z-50 bg-black/75 backdrop-blur-xl flex flex-col items-center justify-center p-6 transition-all duration-300" id="pinOverlay" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+  <div class="pin-overlay fixed inset-0 z-50 bg-black/75 backdrop-blur-xl flex flex-col items-center justify-center p-6 transition-all duration-300" id="pinOverlay" role="dialog" inert aria-hidden="true" aria-modal="true" aria-labelledby="pinTitle">
     <div class="w-full max-w-sm bg-surface-container/90 rounded-3xl p-6 shadow-2xl border border-white/[0.1] flex flex-col items-center text-center">
       <div class="w-12 h-12 rounded-2xl bg-primary/20 text-primary flex items-center justify-center mb-4">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
       </div>
-      <h2 class="font-headline-sm text-lg font-bold text-on-surface" id="pinTitle">Enter Pairing PIN</h2>
+      <h2 class="font-headline-sm text-lg font-bold text-on-surface" id="pinTitle">Pair your phone</h2>
       <p class="text-xs text-on-surface-variant mt-1.5" id="pinSubtitle">Check your laptop terminal window for the 6-digit passcode.</p>
       
       <div class="pin-boxes flex gap-2.5 my-6 relative cursor-text">
@@ -1005,10 +1005,11 @@
         <div class="pin-box w-10 h-12 rounded-xl bg-surface-variant flex items-center justify-center text-lg font-bold text-on-surface border border-white/[0.08]"></div>
         <div class="pin-box w-10 h-12 rounded-xl bg-surface-variant flex items-center justify-center text-lg font-bold text-on-surface border border-white/[0.08]"></div>
         <div class="pin-box w-10 h-12 rounded-xl bg-surface-variant flex items-center justify-center text-lg font-bold text-on-surface border border-white/[0.08]"></div>
-        <input type="text" pattern="[0-9]*" inputmode="numeric" class="pin-input-hidden absolute inset-0 opacity-0 cursor-text w-full h-full" id="pinInputHidden" autocomplete="off" aria-label="6-digit pairing PIN">
+        <input type="text" pattern="[0-9]*" inputmode="numeric" class="pin-input-hidden absolute inset-0 opacity-0 cursor-text w-full h-full" id="pinInputHidden" maxlength="6" autocomplete="one-time-code" aria-describedby="pinSubtitle pinError" aria-label="6-digit pairing PIN">
       </div>
 
-      <div class="pin-error text-error text-xs font-semibold mb-3 hidden" id="pinError">Invalid pairing PIN</div>
+      <div class="pin-error text-error text-xs font-semibold" id="pinError" role="alert" hidden></div>
+      <div id="pinProgress" class="text-xs text-on-surface-variant" role="status" hidden>Checking PIN…</div>
 
       <div id="wifiHelpCard" class="hidden w-full text-left bg-surface-variant/50 rounded-2xl p-3.5 border border-white/[0.06] mt-1">
         <div class="flex items-center gap-1.5 text-xs font-semibold text-primary mb-1.5">
