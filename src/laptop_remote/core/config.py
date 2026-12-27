@@ -2,6 +2,10 @@ import contextlib
 import json
 import os
 import sys
+import tempfile
+import threading
+
+_presets_lock = threading.RLock()
 
 def get_executable_dir():
     """Return the directory that holds user-editable data (presets.json).
@@ -116,39 +120,64 @@ DEFAULT_PRESETS = {
   }
 }
 
-def load_presets():
-    if not os.path.exists(PRESETS_PATH):
-        try:
-            with open(PRESETS_PATH, 'w', encoding='utf-8') as f:
-                json.dump(DEFAULT_PRESETS, f, indent=2)
-        except Exception as e:
-            print(f"⚠️ Could not write default presets: {e}")
-            return DEFAULT_PRESETS
+def _valid_presets(data):
+    if not isinstance(data, dict) or len(data) > 64:
+        return False
+    for profile, actions in data.items():
+        if not isinstance(profile, str) or not 1 <= len(profile) <= 64 or not isinstance(actions, dict) or len(actions) > 128:
+            return False
+        for action, spec in actions.items():
+            if not isinstance(action, str) or not 1 <= len(action) <= 64:
+                return False
+            keys = spec if isinstance(spec, list) else [spec]
+            if not 1 <= len(keys) <= 8 or not all(isinstance(key, str) and 1 <= len(key) <= 64 for key in keys):
+                return False
+    return True
+
+
+def _write_presets(data):
+    temp_path = None
     try:
-        with open(PRESETS_PATH, encoding='utf-8') as f:
-            data = json.load(f)
+        fd, temp_path = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(PRESETS_PATH)))
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2)
+        os.replace(temp_path, PRESETS_PATH)
+        return True
+    except OSError as e:
+        print(f"Could not save presets: {e}")
+        return False
+    finally:
+        if temp_path:
+            with contextlib.suppress(OSError):
+                os.unlink(temp_path)
+
+
+def load_presets():
+    with _presets_lock:
+        if not os.path.exists(PRESETS_PATH):
+            _write_presets(DEFAULT_PRESETS)
+            return DEFAULT_PRESETS
+        try:
+            with open(PRESETS_PATH, encoding='utf-8') as f:
+                data = json.load(f)
+            if not _valid_presets(data):
+                return DEFAULT_PRESETS
             updated = False
             for k, v in DEFAULT_PRESETS.items():
                 if k not in data:
                     data[k] = v
                     updated = True
             if updated:
-                with contextlib.suppress(Exception), open(PRESETS_PATH, 'w', encoding='utf-8') as out_f:
-                    json.dump(data, out_f, indent=2)
+                _write_presets(data)
             return data
-    except Exception as e:
-        print(f"⚠️ Error reading presets.json: {e}, falling back to defaults.")
-        return DEFAULT_PRESETS
+        except (OSError, ValueError) as e:
+            print(f"Could not read presets: {e}")
+            return DEFAULT_PRESETS
 
 
 def save_presets(new_presets):
-    """Save user-customized presets dictionary to presets.json."""
-    if not isinstance(new_presets, dict):
+    """Validate and atomically save user-customized preset mappings."""
+    if not _valid_presets(new_presets):
         return False
-    try:
-        with open(PRESETS_PATH, 'w', encoding='utf-8') as f:
-            json.dump(new_presets, f, indent=2)
-        return True
-    except Exception as e:
-        print(f"⚠️ Error saving presets.json: {e}")
-        return False
+    with _presets_lock:
+        return _write_presets(new_presets)

@@ -9,17 +9,12 @@ import ``app``/``socketio`` from this module and register themselves, keeping
 the dependency direction one-way.
 """
 
-import io
 import os
-import re
 import secrets
 import sys
 import threading
-import time
-from functools import wraps
-from urllib.parse import urlparse
 
-from flask import Flask
+from flask import Flask, request
 from flask_socketio import SocketIO
 
 from ..core import _tkinter_guard  # noqa: F401
@@ -54,52 +49,109 @@ def resource_path(relative):
 # Static assets live at ``laptop_remote/static`` — one level up from ``server/``.
 _PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-def is_cors_origin_allowed(origin):
-    """Validate CORS origins for Socket.IO connections.
-
-    Permits same-origin / native client requests (origin is None or empty),
-    loopback addresses (localhost, 127.0.0.1, ::1), mDNS domains
-    (remotedeck.local), and private RFC 1918 local area network IP ranges.
-    Rejects foreign web domains (e.g. evil.com).
-    """
-    if not origin:
-        return True
-    try:
-        parsed = urlparse(origin)
-        host = (parsed.hostname or '').lower()
-        if host in ('localhost', '127.0.0.1', '::1', 'remotedeck.local'):
-            return True
-        # Allow private LAN IPv4 ranges (192.168.0.0/16, 10.0.0.0/8, 172.16.0.0/12)
-        if re.match(r'^(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$', host):
-            return True
-    except Exception:
-        return False
-    return False
-
-
 app = Flask(__name__, static_folder=os.path.join(_PACKAGE_ROOT, 'static'))
 app.secret_key = secrets.token_hex(32)
-socketio = SocketIO(app, cors_allowed_origins=is_cors_origin_allowed, async_mode='threading')  # type: ignore
+# Engine.IO's default is exact same-origin validation, including scheme and port.
+app.config['MAX_CONTENT_LENGTH'] = 128 * 1024
+
+
+@app.after_request
+def private_response_headers(response):
+    if request.path != '/' and not request.path.startswith('/static/'):
+        response.headers['Cache-Control'] = 'no-store'
+    if request.path == '/sw.js':
+        response.headers['Cache-Control'] = 'no-cache'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
+socketio = SocketIO(app, async_mode='threading', max_http_buffer_size=128 * 1024)
 
 # Import the overlay after app/socketio so it can be shared everywhere.
 from ..core.overlay import LaserOverlay  # noqa: E402
+from ..core.auth import auth_lock, control_owner, token_valid  # noqa: E402
+from ..core.input import release_remote_buttons  # noqa: E402
 
 overlay = LaserOverlay()
 active_authorized_sids = set()
+sid_tokens = {}
 client_connected_event = threading.Event()
+overlay_owner = None
 
 
-def add_authorized_sid(sid):
-    active_authorized_sids.add(sid)
-    client_connected_event.set()
+def add_authorized_sid(sid, token):
+    with auth_lock:
+        active_authorized_sids.add(sid)
+        sid_tokens[sid] = token
+        client_connected_event.set()
+
+
+def release_controls(token=None):
+    global overlay_owner
+    release_remote_buttons(token)
+    if token is None or overlay_owner == token:
+        if overlay.available:
+            overlay.set_blackout(False)
+            overlay.hide()
+        overlay_owner = None
 
 
 def remove_authorized_sid(sid):
-    active_authorized_sids.discard(sid)
-    if not active_authorized_sids:
-        client_connected_event.clear()
+    with auth_lock:
+        active_authorized_sids.discard(sid)
+        token = sid_tokens.pop(sid, None)
+        if token and token not in sid_tokens.values():
+            release_controls(token)
+        if not active_authorized_sids:
+            client_connected_event.clear()
 
 
 def clear_authorized_sids():
-    active_authorized_sids.clear()
-    client_connected_event.clear()
+    with auth_lock:
+        active_authorized_sids.clear()
+        sid_tokens.clear()
+        client_connected_event.clear()
+        release_controls()
+
+
+def prune_revoked_sids():
+    """Remove revoked/expired connections before any telemetry broadcast."""
+    with auth_lock:
+        for sid, token in list(sid_tokens.items()):
+            if not token_valid(token):
+                remove_authorized_sid(sid)
+                socketio.emit('state', {'authorized': False}, to=sid)
+
+
+def broadcast_authorized(event, payload):
+    with auth_lock:
+        prune_revoked_sids()
+        for sid in active_authorized_sids:
+            socketio.emit(event, payload, to=sid)
+
+
+def overlay_command(command, value=None):
+    global overlay_owner
+    if not overlay.available:
+        return {'ok': False, 'error': 'Laser overlay unavailable'}
+    owner = control_owner.get()
+    if not overlay.visible and not overlay.blackout:
+        overlay_owner = None
+    if overlay_owner is not None and overlay_owner != owner:
+        return {'ok': False, 'error': 'Overlay is controlled by another device'}
+    if command == 'show':
+        overlay_owner = owner
+        overlay.show()
+    elif command == 'hide':
+        overlay.hide()
+        if not overlay.blackout:
+            overlay_owner = None
+    elif command == 'move':
+        if overlay_owner != owner:
+            return {'ok': False, 'error': 'Pointer is not active'}
+        overlay.move(*value)
+    elif command == 'blackout':
+        overlay_owner = owner if value else None
+        overlay.set_blackout(value)
+    return {'ok': True}

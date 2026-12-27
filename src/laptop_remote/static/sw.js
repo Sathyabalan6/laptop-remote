@@ -1,4 +1,4 @@
-const CACHE_NAME = 'remote-deck-v1.0.24';
+const CACHE_NAME = 'remote-deck-shell-v2';
 const PRECACHE_ASSETS = [
   '/',
   '/static/css/tokens.css',
@@ -27,7 +27,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k.startsWith('remote-deck-') && k !== CACHE_NAME).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -40,7 +40,7 @@ self.addEventListener('fetch', event => {
     return;
   }
   // Only handle GET requests for static resources and main shell
-  if (event.request.method !== 'GET' || url.pathname.startsWith('/socket.io') || url.pathname === '/ping' || url.pathname === '/qr.png') {
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !(url.pathname === '/' || url.pathname.startsWith('/static/'))) {
     return;
   }
   event.respondWith(
@@ -52,6 +52,6 @@ self.addEventListener('fetch', event => {
         }
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(async () => (await caches.match(event.request)) || Response.error())
   );
 });

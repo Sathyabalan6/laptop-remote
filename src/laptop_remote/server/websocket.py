@@ -1,14 +1,14 @@
 """Socket.IO event handlers (mouse, key, text, pointer, volume, blackout)."""
 
-import contextlib
 import struct
 
 from flask import request, session
 from flask_socketio import emit
 
 from ..core.audio import set_volume, toggle_mute
-from ..core.auth import VALID_TOKENS, auth_lock, socket_require_auth, touch_session
+from ..core.auth import auth_lock, socket_require_auth, token_valid, touch_session
 from ..core.input import (
+    finite_number,
     handle_key,
     handle_mouse_click,
     handle_mouse_move,
@@ -19,53 +19,40 @@ from ..core.input import (
 )
 from ..core.overlay import SCREEN_H, SCREEN_W
 from ._app import (
-    active_authorized_sids,
     add_authorized_sid,
-    overlay,
+    broadcast_authorized,
+    overlay_command,
     remove_authorized_sid,
     socketio,
 )
 from .state import build_state
 
 
+def payload(data):
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError('Expected JSON object')
+    return data
+
+
 @socketio.on('connect')
 def on_connect(auth):
-    """Handle incoming WebSocket client connections.
-
-    Design rationale:
-      Unauthenticated clients are permitted to establish the initial connection
-      so they receive an initial state payload (`authorized: False`, plus display
-      geometry `screen_w`, `screen_h`) which signals the client PWA to open the
-      pairing PIN overlay.
-
-    Security & disclosure safeguards:
-      - `build_state(None)` redacts 100% of sensitive fields (hostname, battery,
-        audio, active preset, device names, tokens, and PIN are completely hidden).
-      - All control handlers (@socket_require_auth) reject unauthenticated commands.
-      - Active push broadcasts (preset change, battery, audio) only target
-        `active_authorized_sids`, preventing unauthenticated socket data leakage.
-    """
-    token = None
-    if isinstance(auth, dict):
-        token = auth.get('token')
-        if isinstance(token, str) and token.startswith('Bearer '):
-            token = token[7:]
+    token = auth.get('token') if isinstance(auth, dict) else None
+    if isinstance(token, str):
+        token = token.removeprefix('Bearer ')
     with auth_lock:
-        valid = bool(token and token in VALID_TOKENS)
+        valid = token_valid(token)
         session['token'] = token if valid else None
-        if session['token']:
-            add_authorized_sid(request.sid)  # type: ignore
-    if session.get('token'):
-        touch_session(session['token'])
-    emit('state', build_state(session['token']))
+        if valid:
+            add_authorized_sid(request.sid, token)
+            touch_session(token)
+        emit('state', build_state(session['token']))
 
 
 @socketio.on('disconnect')
-def on_disconnect():
-    token = session.get('token')
-    if token:
-        with auth_lock:
-            remove_authorized_sid(request.sid)  # type: ignore
+def on_disconnect(reason=None):
+    remove_authorized_sid(request.sid)
 
 
 @socketio.on('get_battery')
@@ -77,120 +64,97 @@ def ws_get_battery(data=None):
 
 @socketio.on('volume_set')
 @socket_require_auth
-def ws_volume_set(data):
-    data = data or {}
-    vol = data.get('volume', 50)
-    res = set_volume(vol)
-    with auth_lock:
-        sids = list(active_authorized_sids)
-    for sid in sids:
-        socketio.emit('audio_state', res, to=sid)
+def ws_volume_set(data=None):
+    res = set_volume(max(0, finite_number(payload(data).get('volume', 50), 100)))
+    broadcast_authorized('audio_state', res)
+    return res
 
 
 @socketio.on('volume_toggle_mute')
 @socket_require_auth
 def ws_volume_toggle_mute(data=None):
     res = toggle_mute()
-    with auth_lock:
-        sids = list(active_authorized_sids)
-    for sid in sids:
-        socketio.emit('audio_state', res, to=sid)
+    broadcast_authorized('audio_state', res)
+    return res
 
 
 @socketio.on('mouse_move')
 @socket_require_auth
-def ws_mouse_move(data):
-    if isinstance(data, (bytes, bytearray, memoryview)) and len(data) >= 6:
-        with contextlib.suppress(Exception):
-            dx_raw, dy_raw, sens_raw = struct.unpack('<hhh', bytes(data[:6]))
-            handle_mouse_move(dx_raw / 10.0, dy_raw / 10.0, max(0.1, sens_raw / 10.0))
-            return
-
-    payload = data if isinstance(data, dict) else {}
-    try:
-        dx = float(payload.get('dx', 0.0))
-        dy = float(payload.get('dy', 0.0))
-    except (ValueError, TypeError):
-        dx = dy = 0.0
-    handle_mouse_move(dx, dy, payload.get('sens', 1.0))
+def ws_mouse_move(data=None):
+    if isinstance(data, (bytes, bytearray, memoryview)):
+        if len(data) != 6:
+            return {'ok': False, 'error': 'Invalid mouse frame'}
+        dx, dy, sens = struct.unpack('<hhh', bytes(data))
+        return handle_mouse_move(dx / 10.0, dy / 10.0, max(0.1, sens / 10.0))
+    data = payload(data)
+    return handle_mouse_move(finite_number(data.get('dx', 0)), finite_number(data.get('dy', 0)),
+                             finite_number(data.get('sens', 1)))
 
 
 @socketio.on('mouse_stop')
 @socket_require_auth
 def ws_mouse_stop(data=None):
-    handle_mouse_stop()
+    return handle_mouse_stop()
 
 
 @socketio.on('mouse_click')
 @socket_require_auth
-def ws_mouse_click(data):
-    data = data or {}
-    handle_mouse_click(data.get('button', 'left'), data.get('action', 'click'))
+def ws_mouse_click(data=None):
+    data = payload(data)
+    return handle_mouse_click(data.get('button', 'left'), data.get('action', 'click'))
 
 
 @socketio.on('mouse_scroll')
 @socket_require_auth
-def ws_mouse_scroll(data):
-    handle_mouse_scroll((data or {}).get('dy', 0.0))
+def ws_mouse_scroll(data=None):
+    return handle_mouse_scroll(finite_number(payload(data).get('dy', 0)))
 
 
 @socketio.on('mouse_zoom')
 @socket_require_auth
-def ws_mouse_zoom(data):
-    data = data or {}
-    try:
-        delta = float(data.get('delta', 0.0))
-    except (ValueError, TypeError):
-        delta = 0.0
-    handle_mouse_zoom(delta)
+def ws_mouse_zoom(data=None):
+    return handle_mouse_zoom(finite_number(payload(data).get('delta', 0)))
 
 
 @socketio.on('key')
 @socket_require_auth
-def ws_key(data):
-    data = data or {}
-    handle_key(data.get('action'), data.get('preset', 'universal'))
+def ws_key(data=None):
+    data = payload(data)
+    return handle_key(data.get('action'), data.get('preset', 'universal'))
 
 
 @socketio.on('text')
 @socket_require_auth
-def ws_text(data):
-    data = data or {}
-    handle_text_input(data.get('text', ''), bool(data.get('press_enter', False)))
+def ws_text(data=None):
+    data = payload(data)
+    return handle_text_input(data.get('text', ''), data.get('press_enter', False))
 
 
 @socketio.on('pointer_on')
 @socket_require_auth
 def ws_pointer_on(data=None):
-    if overlay.available:
-        overlay.show()
+    return overlay_command('show')
 
 
 @socketio.on('pointer_off')
 @socket_require_auth
 def ws_pointer_off(data=None):
-    if overlay.available:
-        overlay.hide()
+    return overlay_command('hide')
 
 
 @socketio.on('blackout')
 @socket_require_auth
 def ws_blackout(data=None):
-    data = data or {}
-    if overlay.available:
-        overlay.set_blackout(bool(data.get('on', False)))
+    on = payload(data).get('on', False)
+    if not isinstance(on, bool):
+        raise ValueError('Expected boolean')
+    return overlay_command('blackout', on)
 
 
 @socketio.on('pointer_move')
 @socket_require_auth
-def ws_pointer_move(data):
-    if not overlay.available:
-        # No transparent overlay available — don't hijack the real cursor.
-        return
-    data = data or {}
-    try:
-        x = max(0, min(SCREEN_W, float(data.get('x', 0))))
-        y = max(0, min(SCREEN_H, float(data.get('y', 0))))
-        overlay.move(x, y)
-    except (ValueError, TypeError):
-        pass
+def ws_pointer_move(data=None):
+    data = payload(data)
+    x = max(0, min(SCREEN_W - 1, finite_number(data.get('x', 0))))
+    y = max(0, min(SCREEN_H - 1, finite_number(data.get('y', 0))))
+    return overlay_command('move', (x, y))

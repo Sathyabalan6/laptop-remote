@@ -20,7 +20,7 @@ class SYSTEM_POWER_STATUS(ctypes.Structure):
 
 
 def get_battery_percent():
-    if IS_WINDOWS:
+    if sys.platform.startswith('win'):
         with contextlib.suppress(Exception):
             windll = getattr(ctypes, 'windll', None)
             if windll:

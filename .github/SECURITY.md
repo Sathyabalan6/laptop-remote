@@ -11,8 +11,7 @@ By default it:
 - Serves plaintext HTTP (use `--ssl` for HTTPS/WSS).
 - Uses the Werkzeug development server (`allow_unsafe_werkzeug=True`), which is
   not a hardened production server.
-- Allows permissive CORS (`cors_allowed_origins="*"`), relying on bearer tokens
-  for authorization.
+- Restricts browser Socket.IO connections to the same origin (scheme, host, and port).
 
 **Do not port-forward this server to the internet.** If you need remote access,
 put it behind a VPN (WireGuard/Tailscale) instead.
@@ -20,9 +19,14 @@ put it behind a VPN (WireGuard/Tailscale) instead.
 ## Security model
 
 - A random 6-digit **pairing PIN** is required to obtain a session token.
-- PIN entry is **rate-limited** per IP address with escalating lockouts.
-- The PIN **rotates** after each successful pairing and on revoke.
-- All control endpoints require a **bearer token**.
+- PIN entry is **rate-limited** per IP and globally, with escalating lockouts.
+- The PIN is single-use and **rotates atomically** after each successful pairing.
+- All control endpoints require a **bearer token**; paired sessions expire 30 days after creation.
+- Phones can revoke their own sessions. Manage other sessions from the paired host browser or revoke all from the host tray.
+- Revoked/expired sessions stop receiving telemetry and lose control; held buttons and overlays are released when their controlling connection closes.
+- Session files are stored with restricted permissions on POSIX. Browser tokens remain in local storage: only pair trusted devices.
+- Use `--host 127.0.0.1` to bind locally or `--host <LAN-IP>` to select a specific interface.
+- HTTPS auto-generated certificates contain the LAN IP and mDNS name, but are self-signed. Trust the certificate on each device or provide a trusted certificate and private key with `--ssl-cert` / `--ssl-key`. Never ignore certificate warnings on an untrusted network.
 - The QR image endpoint is restricted to **localhost**.
 
 ## Reporting a vulnerability

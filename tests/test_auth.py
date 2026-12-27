@@ -182,29 +182,16 @@ class TestMultiDeviceSessions:
 
 
 class TestCorsOriginValidator:
-    def test_cors_origin_allowed(self):
-        from laptop_remote.server._app import is_cors_origin_allowed
+    def test_same_origin_only(self):
+        from laptop_remote.server._app import app, socketio
 
-        # None / empty (native clients, PWA, same-origin)
-        assert is_cors_origin_allowed(None) is True
-        assert is_cors_origin_allowed("") is True
-
-        # Loopback
-        assert is_cors_origin_allowed("http://localhost:5000") is True
-        assert is_cors_origin_allowed("http://127.0.0.1:5000") is True
-        assert is_cors_origin_allowed("https://127.0.0.1") is True
-
-        # mDNS
-        assert is_cors_origin_allowed("http://remotedeck.local:5000") is True
-        assert is_cors_origin_allowed("https://remotedeck.local") is True
-
-        # Private LAN IPs
-        assert is_cors_origin_allowed("http://192.168.1.42:5000") is True
-        assert is_cors_origin_allowed("http://10.0.0.15:5000") is True
-        assert is_cors_origin_allowed("http://172.20.10.2:5000") is True
-
-        # External / Malicious origins blocked
-        assert is_cors_origin_allowed("https://evil.com") is False
-        assert is_cors_origin_allowed("http://attacker.org:5000") is False
-        assert is_cors_origin_allowed("https://google.com") is False
-
+        environ = {'wsgi.url_scheme': 'http', 'HTTP_HOST': '192.168.1.42:5000'}
+        allowed = socketio.server.eio._cors_allowed_origins(environ)
+        assert 'http://192.168.1.42:5000' in allowed
+        assert 'http://192.168.1.43:5000' not in allowed
+        assert 'http://192.168.1.42:8080' not in allowed
+        response = app.test_client().get(
+            '/socket.io/?EIO=4&transport=polling',
+            headers={'Origin': 'http://192.168.1.43:5000', 'Host': '192.168.1.42:5000'},
+        )
+        assert response.status_code == 400

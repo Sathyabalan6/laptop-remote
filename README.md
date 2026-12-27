@@ -58,7 +58,7 @@ Scan the terminal QR code or visit `http://<your-laptop-ip>:5000` (or `http://re
 - **⌨️ Keys & Typing**: Live phone-to-laptop text streaming, 5-way D-Pad for navigation, and quick system macros (`Lock PC`, `Close Window`, `Screenshot`).
 - **📊 Presentation Mode**: Real-time screen laser pointer, timer, slide counter, and blackout mode.
 - **🔒 Secure Pairing**: Rolling 6-digit PIN, cryptographic session tokens, persistent pairing across restarts, and LAN-wide brute-force lockout.
-- **📱 PWA & Offline-First**: Installable to phone home screen with full offline caching via service workers. Zero cloud dependencies.
+- **📱 PWA**: Installable app shell on secure origins (trusted HTTPS or localhost). Remote controls require an active connection; no cloud dependencies.
 
 ---
 
@@ -109,3 +109,24 @@ Contributions are welcome! Please read [.github/CONTRIBUTING.md](.github/CONTRIB
 ## 📄 License
 
 MIT License — see [LICENSE](LICENSE).
+
+
+### Connection and session safety
+
+Laptop Remote is for trusted local networks, not public internet exposure.
+For local-only access use `laptop-remote --host 127.0.0.1`; for a specific LAN
+interface use `laptop-remote --host 192.168.1.42` (replace with your laptop's IP).
+Plain HTTP is retained for quick home-network setup; prefer `--ssl` with a
+trusted certificate. The generated certificate is self-signed and must be
+trusted by the phone before secure PWA features work. Sessions expire after 30
+days. Custom PINs must be six digits, and pairing rotates the PIN.
+
+Forget This Device revokes only the current phone. Revoke other devices from a
+locally paired host browser, or revoke all through the laptop tray.
+The app's playback-rate buttons send relative shortcuts; the local slide counter
+is an estimate, not a live reading from the presentation application.
+Laser/blackout support depends on the desktop compositor; macOS does not currently
+provide a transparent laser overlay. Windows virtual-desktop and X11 geometry
+are detected at startup; restart after changing monitor layout.
+
+See [Security Policy](.github/SECURITY.md) for details.

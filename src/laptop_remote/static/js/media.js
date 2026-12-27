@@ -31,25 +31,9 @@ const PRESET_ACTIONS = {
   vlc: ['audio_track_cycle', 'speed_up', 'speed_down']
 };
 
-let currentPlaybackSpeed = '1.0';
-
-function setPlaybackSpeed(target) {
-  vibrate(15);
-  currentPlaybackSpeed = target;
-  document.querySelectorAll('.speed-preset-pill').forEach(pill => {
-    const isActive = pill.getAttribute('data-speed') === target;
-    pill.classList.toggle('active', isActive);
-    pill.classList.toggle('bg-secondary-container', isActive);
-    pill.classList.toggle('text-on-secondary-container', isActive);
-  });
-  if (target === '0.75' || target === '0.5') {
-    send_key_action('speed_down');
-  } else if (target === '1.25' || target === '1.5' || target === '2.0') {
-    send_key_action('speed_up');
-  }
-  if (typeof showToast === 'function') {
-    showToast('Playback Speed: ' + target + 'x');
-  }
+async function setPlaybackSpeed(direction) {
+  const action = direction === 'down' ? 'speed_down' : 'speed_up';
+  if (await send_key_action(action)) showToast('Playback speed adjustment sent');
 }
 
 function stepVolume(delta) {

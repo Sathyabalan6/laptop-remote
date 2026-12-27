@@ -102,7 +102,7 @@ server reports the laser as unavailable instead of moving the system cursor.
 - **Session Tokens**: Cryptographically secure bearer tokens stored in browser `localStorage`.
 - **IP Rate-Limiting & Exponential Backoff**: Prevents brute-force PIN attempts; locks offending IPs for 10 minutes after repeated failures.
 - **Loopback-Only Management Endpoints**: The QR image endpoint (`/qr.png`) is locked strictly to loopback (`127.0.0.1` / `::1`).
-- **HTTPS / TLS Encryption**: Optional `--ssl` flag with automatic self-signed certificate generation.
+- **HTTPS / TLS Encryption**: Optional `--ssl` flag with IP/mDNS SAN self-signed certificate generation; trust the certificate on the phone or supply a trusted cert/key.
 
 ---
 
@@ -156,7 +156,7 @@ laptop-remote/
 │       │   └── window.py     # Active window & auto-preset detector
 │       └── static/
 │           ├── index.html    # Semantic HTML5 PWA single-page interface
-│           ├── sw.js         # Service worker offline precaching
+│           ├── sw.js         # Secure-origin static app shell precaching
 │           ├── css/
 │           │   ├── tokens.css      # OLED dark design tokens & typography
 │           │   ├── base.css        # Layout structure & sticky headers

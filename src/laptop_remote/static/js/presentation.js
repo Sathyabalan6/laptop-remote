@@ -70,8 +70,8 @@ function updateSlideCounter() {
   if (el) el.textContent = String(slideIndex);
 }
 
-function slideCtrl(action) {
-  send(action);
+async function slideCtrl(action) {
+  if (!(await send(action))) return;
   if (action === 'next_slide') slideIndex += 1;
   else if (action === 'prev_slide') slideIndex = Math.max(1, slideIndex - 1);
   updateSlideCounter();
@@ -79,12 +79,12 @@ function slideCtrl(action) {
 
 function setSlideIndex(val) {
   const parsed = Number.parseInt(val, 10);
-  if (!Number.isNaN(parsed) && parsed >= 1) {
+  if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 999) {
     slideIndex = parsed;
     updateSlideCounter();
     vibrate(15);
     if (typeof showToast === 'function') {
-      showToast('Slide number set to ' + slideIndex);
+      showToast('Local slide counter set to ' + slideIndex);
     }
   }
 }
@@ -128,24 +128,24 @@ function resetPresentation() {
   const label = btn ? btn.querySelector('span') : null;
   if (btn && !btn.classList.contains('confirming')) {
     btn.classList.add('confirming');
-    btn.setAttribute('title', 'Tap again to reset to Slide 1');
-    if (label) label.textContent = '⚠️ Tap again to confirm restart';
+    btn.setAttribute('title', 'Tap again to reset local counter');
+    if (label) label.textContent = '⚠️ Tap again to confirm reset';
     vibrate(20);
-    if (typeof showToast === 'function') showToast('⚠️ Tap again to reset to Slide 1');
+    if (typeof showToast === 'function') showToast('⚠️ Tap again to reset local counter');
     
     clearTimeout(restartConfirmTimeout);
     restartConfirmTimeout = setTimeout(() => {
       btn.classList.remove('confirming');
-      if (label) label.textContent = 'Restart from Slide 1';
-      btn.setAttribute('title', 'Restart from Slide 1');
+      if (label) label.textContent = 'Reset local counter and timer';
+      btn.setAttribute('title', 'Reset local counter and timer');
     }, 3000);
     return;
   }
 
   if (btn) {
     btn.classList.remove('confirming');
-    if (label) label.textContent = 'Restart from Slide 1';
-    btn.setAttribute('title', 'Restart from Slide 1');
+    if (label) label.textContent = 'Reset local counter and timer';
+    btn.setAttribute('title', 'Reset local counter and timer');
   }
   clearTimeout(restartConfirmTimeout);
 
@@ -155,32 +155,31 @@ function resetPresentation() {
   const t = document.getElementById('elapsedTimer');
   if (t) t.textContent = '00:00';
   vibrate([30, 50]);
-  if (typeof showToast === 'function') showToast('⏮️ Restarted at Slide 1');
+  if (typeof showToast === 'function') showToast('⏮️ Local counter and timer reset');
   if (typeof closeAllPopovers === 'function') closeAllPopovers();
 }
 
 let blackoutActive = false;
 
-function toggleBlackout() {
+async function toggleBlackout() {
+  if (!(await socketSend('blackout', { on: !blackoutActive }))) return;
   blackoutActive = !blackoutActive;
   const btn = document.getElementById('blackoutBtn');
   if (btn) btn.classList.toggle('active', blackoutActive);
-  socketSend('blackout', { on: blackoutActive });
   vibrate(15);
 }
 
 let presenting = false;
 
-function togglePresentation() {
+async function togglePresentation() {
+  if (!(await send(presenting ? 'present_exit' : 'present_start'))) return;
   presenting = !presenting;
   const btn = document.getElementById('presentLaunchBtn');
   const label = btn ? btn.querySelector('span') : null;
   if (presenting) {
-    send('present_start');
     if (btn) btn.classList.add('active');
     if (label) label.textContent = 'Exit Presentation';
   } else {
-    send('present_exit');
     if (btn) btn.classList.remove('active');
     if (label) label.textContent = 'Play Slideshow';
   }
@@ -243,7 +242,7 @@ document.addEventListener('DOMContentLoaded', () => {
     queuePointerMove(e);
   }, { passive: false });
 
-  presentPad.addEventListener('touchend', e => {
+  function endPointer(e) {
     e.preventDefault();
     if (!laserAvailable) return;
     if (pointerThrottle) { clearTimeout(pointerThrottle); flushPointer(); }
@@ -251,7 +250,9 @@ document.addEventListener('DOMContentLoaded', () => {
       laserDot.style.display = 'none';
       socketSend('pointer_off');
     }
-  }, { passive: false });
+  }
+  presentPad.addEventListener('touchend', endPointer, { passive: false });
+  presentPad.addEventListener('touchcancel', endPointer, { passive: false });
 
   applyLaserAvailability();
 });

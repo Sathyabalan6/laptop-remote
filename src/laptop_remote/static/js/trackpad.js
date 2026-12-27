@@ -3,35 +3,37 @@
 // ─────────────────────────────────────────────────────────────────
 let isDragLocked = false;
 
+function updateDragLock(locked) {
+  isDragLocked = locked;
+  const btn = document.getElementById('btnDragLock');
+  if (btn) {
+    btn.classList.toggle('active', locked);
+    btn.setAttribute('aria-pressed', String(locked));
+  }
+}
+
 async function click_btn(btn) {
   if (typeof window !== 'undefined' && window.haptic) window.haptic.tap(); else vibrate(15);
   if (btn === 'left' && isDragLocked) {
-    isDragLocked = false;
-    const dragBtn = document.getElementById('btnDragLock');
-    if (dragBtn) {
-      dragBtn.classList.remove('active');
-      dragBtn.setAttribute('aria-pressed', 'false');
-    }
+    if (await socketSend('mouse_click', { button: 'left', action: 'up' })) updateDragLock(false);
+    return;
   }
   await socketSend('mouse_click', { button: btn, action: 'click' });
 }
 
+let dragLockPending = false;
 async function toggleDragLock() {
-  isDragLocked = !isDragLocked;
-  if (typeof window !== 'undefined' && window.haptic) {
-    if (isDragLocked) window.haptic.heavy(); else window.haptic.release();
-  } else {
-    vibrate(isDragLocked ? 30 : [15, 40, 15]);
+  if (dragLockPending) return;
+  dragLockPending = true;
+  try {
+    const next = !isDragLocked;
+    if (!await socketSend('mouse_click', { button: 'left', action: next ? 'down' : 'up' })) return;
+    updateDragLock(next);
+    vibrate(next ? 30 : [15, 40, 15]);
+    if (typeof showToast === 'function') showToast(next ? '🔒 Drag Lock: ON' : '🔓 Drag Lock: OFF');
+  } finally {
+    dragLockPending = false;
   }
-  const btn = document.getElementById('btnDragLock');
-  if (btn) {
-    btn.classList.toggle('active', isDragLocked);
-    btn.setAttribute('aria-pressed', isDragLocked ? 'true' : 'false');
-  }
-  if (typeof showToast === 'function') {
-    showToast(isDragLocked ? '🔒 Drag Lock: ON' : '🔓 Drag Lock: OFF');
-  }
-  await socketSend('mouse_click', { button: 'left', action: isDragLocked ? 'down' : 'up' });
 }
 
 async function scroll(dy) {

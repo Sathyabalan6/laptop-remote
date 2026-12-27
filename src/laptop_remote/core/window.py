@@ -27,17 +27,17 @@ PRESET_RULES = [
 ]
 
 def _get_active_window_title():
-    if IS_WINDOWS and HAS_WIN32GUI and win32gui:
+    if sys.platform.startswith('win') and HAS_WIN32GUI and win32gui:
         with contextlib.suppress(Exception):
             hwnd = win32gui.GetForegroundWindow()
             return win32gui.GetWindowText(hwnd)
-    elif IS_LINUX and shutil.which('xprop'):
+    elif sys.platform.startswith('linux') and shutil.which('xprop'):
         with contextlib.suppress(Exception):
-            out = subprocess.check_output(['xprop', '-root', '_NET_ACTIVE_WINDOW'], stderr=subprocess.DEVNULL).decode()
+            out = subprocess.check_output(['xprop', '-root', '_NET_ACTIVE_WINDOW'], stderr=subprocess.DEVNULL, timeout=2).decode()
             parts = out.strip().split()
             win_id = parts[-1]
             if win_id.startswith('0x'):
-                name_out = subprocess.check_output(['xprop', '-id', win_id, 'WM_NAME', '_NET_WM_NAME'], stderr=subprocess.DEVNULL).decode()
+                name_out = subprocess.check_output(['xprop', '-id', win_id, 'WM_NAME', '_NET_WM_NAME'], stderr=subprocess.DEVNULL, timeout=2).decode()
                 return name_out
     elif sys.platform == 'darwin' and shutil.which('osascript'):
         with contextlib.suppress(Exception):
