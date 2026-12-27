@@ -1,4 +1,5 @@
 import contextlib
+import math
 import os
 import shutil
 import subprocess
@@ -8,6 +9,7 @@ import time
 from typing import Any
 
 from .config import load_presets
+from .auth import control_owner
 from .keys import char_to_press, key_name_to_code, split_keys
 from .logger import logger  # type: ignore
 
@@ -110,11 +112,10 @@ def _ydotoold_socket():
             continue
         for sock_type in (_socket.SOCK_DGRAM, _socket.SOCK_STREAM):
             with contextlib.suppress(Exception):
-                s = _socket.socket(_socket.AF_UNIX, sock_type)
-                s.settimeout(0.1)
-                s.connect(path)
-                s.close()
-                return path
+                with _socket.socket(_socket.AF_UNIX, sock_type) as s:
+                    s.settimeout(0.1)
+                    s.connect(path)
+                    return path
     return None
 
 
@@ -336,8 +337,7 @@ def _wayland_press_name(name):
     """Tap a named key (e.g. 'enter', 'f5') via the Wayland tool."""
     code = key_name_to_code(name)
     if code is not None:
-        _wayland_tap_keycode(code)
-        return True
+        return _wayland_tap_keycode(code)
     return False
 
 
@@ -356,7 +356,7 @@ def _wayland_type_text(text):
     for ch in text:
         m = char_to_press(ch)
         if m is None:
-            continue
+            return False
         code, needs_shift = m
         if needs_shift:
             events.append((key_name_to_code('shift'), True))
@@ -373,7 +373,12 @@ def _wayland_hotkey(modifiers, key):
     mod_codes = [c for c in mod_codes if c is not None]
     key_code = key_name_to_code(key)
     if key_code is None:
-        return False
+        shifted = char_to_press(key)
+        if shifted is None:
+            return False
+        key_code, needs_shift = shifted
+        if needs_shift and key_name_to_code('shift') not in mod_codes:
+            mod_codes.append(key_name_to_code('shift'))
 
     events = [(c, True) for c in mod_codes]
     events.append((key_code, True))
@@ -392,33 +397,35 @@ def _wayland_send_keys(keys):
     if len(items) == 1:
         name = items[0][0]
         if key_name_to_code(name) is not None:
-            _wayland_press_name(name)
-            return
+            return _wayland_press_name(name)
         # Single unknown key: try to type it as a raw character.
-        _wayland_type_text(name)
-        return
+        return _wayland_type_text(name)
 
     if all(x == items[0] for x in items):
         # Same key repeated (e.g. ['l','l','l']).
         code = key_name_to_code(items[0][0])
         if code is not None:
             for _ in items:
-                _wayland_tap_keycode(code)
+                if not _wayland_tap_keycode(code):
+                    return False
                 time.sleep(0.05)
-            return
+            return True
 
     # Modifier + key hotkey (e.g. ['ctrl','l']).
     mods = [k for k, is_mod in items if is_mod]
     non_mods = [k for k, is_mod in items if not is_mod]
-    if mods and len(non_mods) == 1 and _wayland_hotkey(mods, non_mods[0]):
-        return
+    if mods and len(non_mods) == 1:
+        return _wayland_hotkey(mods, non_mods[0])
 
     # Fallback: press each key sequentially.
     for name, _ in items:
         if key_name_to_code(name) is not None:
-            _wayland_press_name(name)
+            if not _wayland_press_name(name):
+                return False
         else:
-            _wayland_type_text(name)
+            if not _wayland_type_text(name):
+                return False
+    return True
 
 if not USE_NATIVE_MOUSE:
     # Linux (X11 or Wayland): pick the backend at CALL time, not import time.
@@ -430,11 +437,14 @@ if not USE_NATIVE_MOUSE:
                 ok = _run_wayland_tool(['mouseto', str(int(x)), str(int(y))])
             else:  # ydotool
                 ok = _run_wayland_tool(['mousemove', '--absolute', str(int(x)), str(int(y))])
-            if ok:
-                return
+            return ok
+        if IS_WAYLAND:
+            return False
         if pyautogui:
             # Fallback (Xorg session or Xwayland-only apps)
             pyautogui.moveTo(x, y, duration=0)
+        else:
+            return False
 
     def _click_mouse(button='left'):
         btn = {'left': 'left', 'right': 'right', 'middle': 'middle'}.get(button, 'left')
@@ -446,10 +456,13 @@ if not USE_NATIVE_MOUSE:
                 # button (0x00 left, 0x01 right, 0x02 middle) and 0xC0 = full
                 # click (0x40 down + 0x80 up). 0x40 alone leaves it held down.
                 ok = _run_wayland_tool(['click', {'left': '0xC0', 'right': '0xC1', 'middle': '0xC2'}.get(btn, '0xC0')])
-            if ok:
-                return
+            return ok
+        if IS_WAYLAND:
+            return False
         if pyautogui:
             pyautogui.click(button=button)
+        else:
+            return False
 
     def _mouse_down(button='left'):
         btn = {'left': 'left', 'right': 'right', 'middle': 'middle'}.get(button, 'left')
@@ -458,10 +471,13 @@ if not USE_NATIVE_MOUSE:
                 ok = _run_wayland_tool(['keydown', btn])
             else:  # ydotool 0x40 = down
                 ok = _run_wayland_tool(['click', {'left': '0x40', 'right': '0x41', 'middle': '0x42'}.get(btn, '0x40')])
-            if ok:
-                return
+            return ok
+        if IS_WAYLAND:
+            return False
         if pyautogui:
             pyautogui.mouseDown(button=button)
+        else:
+            return False
 
     def _mouse_up(button='left'):
         btn = {'left': 'left', 'right': 'right', 'middle': 'middle'}.get(button, 'left')
@@ -470,10 +486,13 @@ if not USE_NATIVE_MOUSE:
                 ok = _run_wayland_tool(['keyup', btn])
             else:  # ydotool 0x80 = up
                 ok = _run_wayland_tool(['click', {'left': '0x80', 'right': '0x81', 'middle': '0x82'}.get(btn, '0x80')])
-            if ok:
-                return
+            return ok
+        if IS_WAYLAND:
+            return False
         if pyautogui:
             pyautogui.mouseUp(button=btn)
+        else:
+            return False
 
     def _scroll_mouse(clicks):
         if IS_WAYLAND and WAYLAND_TOOL_PATH:
@@ -483,50 +502,55 @@ if not USE_NATIVE_MOUSE:
                 # ydotool uses `mousemove -w -- 0 <vertical>` for mouse wheel scrolling.
                 # In ydotool, negative vertical is wheel up, positive is wheel down.
                 ok = _run_wayland_tool(['mousemove', '-w', '--', '0', str(-clicks)])
-            if ok:
-                return
+            return ok
+        if IS_WAYLAND:
+            return False
         if pyautogui:
             pyautogui.scroll(clicks)
+        else:
+            return False
 
-    def _zoom_mouse(clicks):
-        if IS_WAYLAND and WAYLAND_TOOL_PATH:
-            repeat = max(1, min(4, abs(clicks)))
-            key_target = 'equal' if clicks > 0 else 'minus'
-            for _ in range(repeat):
-                _wayland_hotkey(['ctrl'], key_target)
-            return
-        mod_key = 'command' if sys.platform.startswith('darwin') else 'ctrl'
-        if pyautogui:
-            try:
-                pyautogui.keyDown(mod_key)
-                pyautogui.scroll(clicks)
-            finally:
-                pyautogui.keyUp(mod_key)
+def _zoom_mouse(clicks):
+    if IS_WAYLAND and WAYLAND_TOOL_PATH:
+        repeat = max(1, min(4, abs(clicks)))
+        key_target = 'equal' if clicks > 0 else 'minus'
+        return all(_wayland_hotkey(['ctrl'], key_target) for _ in range(repeat))
+    if IS_WAYLAND:
+        return False
+    mod_key = 'command' if sys.platform.startswith('darwin') else 'ctrl'
+    if pyautogui:
+        try:
+            pyautogui.keyDown(mod_key)
+            pyautogui.scroll(clicks)
+        finally:
+            pyautogui.keyUp(mod_key)
+        return True
+    return False
 
 class InputBackend:
     @staticmethod
     def move_mouse(x, y):
-        _move_mouse(x, y)
+        return _move_mouse(x, y)
 
     @staticmethod
     def click_mouse(button='left'):
-        _click_mouse(button)
+        return _click_mouse(button)
 
     @staticmethod
     def mouse_down(button='left'):
-        _mouse_down(button)
+        return _mouse_down(button)
 
     @staticmethod
     def mouse_up(button='left'):
-        _mouse_up(button)
+        return _mouse_up(button)
 
     @staticmethod
     def scroll_mouse(clicks):
-        _scroll_mouse(clicks)
+        return _scroll_mouse(clicks)
 
     @staticmethod
     def zoom_mouse(clicks):
-        _zoom_mouse(clicks)
+        return _zoom_mouse(clicks)
 
     @staticmethod
     def send_keys(keys):
@@ -536,11 +560,10 @@ class InputBackend:
         A list where every element is the same key is treated as repeated
         presses; otherwise it is treated as a modifier+key hotkey.
         """
-        if IS_WAYLAND and WAYLAND_TOOL_PATH:
-            _wayland_send_keys(keys)
-            return
+        if IS_WAYLAND:
+            return _wayland_send_keys(keys) if WAYLAND_TOOL_PATH else False
         if not pyautogui:
-            return
+            return False
         try:
             if isinstance(keys, list):
                 if len(keys) > 0 and all(x == keys[0] for x in keys):
@@ -551,8 +574,9 @@ class InputBackend:
                     pyautogui.hotkey(*keys)
             else:
                 pyautogui.press(keys)
-        except Exception as e:
-            print(f"Error simulating keys {keys}: {e}")
+        except Exception:
+            logger.warning("Failed to simulate keyboard input")
+            return False
 
 def _detect_screen_size():
     if IS_WINDOWS and USE_NATIVE_MOUSE and win32api:
@@ -669,12 +693,25 @@ def get_screen_bounds():
     _screen_bounds_time = now
     return bounds
 
+def finite_number(value, limit=100000.0):
+    if isinstance(value, bool):
+        raise ValueError("Expected a number")
+    n = float(value)
+    if not math.isfinite(n):
+        raise ValueError("Expected a finite number")
+    return max(-limit, min(limit, n))
+
+
 def handle_mouse_move(dx, dy, sens=1.0):
     global _last_cursor_pos
     with INPUT_LOCK:
         try:
-            sens = max(0.1, min(5.0, float(sens)))
-        except (ValueError, TypeError):
+            dx, dy = finite_number(dx), finite_number(dy)
+        except (ValueError, TypeError, OverflowError):
+            return {'ok': False, 'error': 'Invalid mouse movement'}
+        try:
+            sens = max(0.1, min(5.0, finite_number(sens)))
+        except (ValueError, TypeError, OverflowError):
             sens = 1.0
 
         base_speed = BASE_SPEED * sens
@@ -687,17 +724,47 @@ def handle_mouse_move(dx, dy, sens=1.0):
         min_x, min_y, max_x, max_y = get_screen_bounds()
         nx = max(min_x, min(max_x, int(round(x + adx))))
         ny = max(min_y, min(max_y, int(round(y + ady))))
-        InputBackend.move_mouse(nx, ny)
+        if InputBackend.move_mouse(nx, ny) is False:
+            return {'ok': False, 'error': 'Mouse backend unavailable'}
         _last_cursor_pos = (nx, ny)
 
 
+_held_buttons = {}
+
+
+def release_remote_buttons(owner=None):
+    """Release only held buttons belonging to this device (or all on shutdown)."""
+    with INPUT_LOCK:
+        for button, held_owner in list(_held_buttons.items()):
+            if owner is None or owner == held_owner:
+                try:
+                    InputBackend.mouse_up(button)
+                except Exception:
+                    logger.warning("Could not release remote mouse button")
+                finally:
+                    _held_buttons.pop(button, None)
+
+
 def handle_mouse_click(button='left', action='click'):
-    if action == 'down':
-        InputBackend.mouse_down(button)
-    elif action == 'up':
-        InputBackend.mouse_up(button)
-    else:
-        InputBackend.click_mouse(button)
+    if button not in ('left', 'right') or action not in ('click', 'down', 'up'):
+        return {'ok': False, 'error': 'Invalid mouse button or action'}
+    owner = control_owner.get()
+    with INPUT_LOCK:
+        if button in _held_buttons and _held_buttons[button] != owner:
+            return {'ok': False, 'error': 'Mouse button held by another device'}
+        if action == 'down':
+            if button not in _held_buttons:
+                if InputBackend.mouse_down(button) is False:
+                    return {'ok': False, 'error': 'Mouse backend unavailable'}
+                _held_buttons[button] = owner
+        elif action == 'up':
+            if button in _held_buttons:
+                InputBackend.mouse_up(button)
+                _held_buttons.pop(button, None)
+        else:
+            if InputBackend.click_mouse(button) is False:
+                return {'ok': False, 'error': 'Mouse backend unavailable'}
+        return {'ok': True}
 
 
 _scroll_accumulator = 0.0
@@ -732,9 +799,9 @@ def handle_mouse_zoom(delta):
     global _zoom_accumulator
     with INPUT_LOCK:
         try:
-            delta = float(delta)
-        except (ValueError, TypeError):
-            delta = 0.0
+            delta = finite_number(delta)
+        except (ValueError, TypeError, OverflowError):
+            return {'ok': False, 'error': 'Invalid zoom delta'}
         if delta == 0.0:
             return
         _zoom_accumulator += delta
@@ -752,9 +819,9 @@ def handle_mouse_scroll(dy):
     global _scroll_accumulator
     with INPUT_LOCK:
         try:
-            dy = float(dy)
-        except (ValueError, TypeError):
-            dy = 0.0
+            dy = finite_number(dy)
+        except (ValueError, TypeError, OverflowError):
+            return {'ok': False, 'error': 'Invalid scroll delta'}
         if dy == 0.0:
             return
         _scroll_accumulator += dy
@@ -762,7 +829,8 @@ def handle_mouse_scroll(dy):
         if clicks != 0:
             _scroll_accumulator -= clicks
             clicks = max(-15, min(15, clicks))
-            InputBackend.scroll_mouse(clicks)
+            if InputBackend.scroll_mouse(clicks) is False:
+                return {'ok': False, 'error': 'Mouse backend unavailable'}
 
 def presentation_start_key():
     if IS_WINDOWS and HAS_WIN32GUI and win32gui:
@@ -778,21 +846,26 @@ def _log_action(msg):
 
 
 def handle_text_input(text, press_enter=False):
-    _log_action(f"text={text!r} enter={press_enter}")
+    if not isinstance(text, str) or len(text) > 8192 or not isinstance(press_enter, bool):
+        return {'ok': False, 'error': 'Invalid text (maximum 8192 characters)'}
+    _log_action(f"text input length={len(text)} enter={press_enter}")
     with INPUT_LOCK:
+        if (IS_WAYLAND and not WAYLAND_TOOL_PATH) or (not IS_WAYLAND and not pyautogui):
+            return {'ok': False, 'error': 'Keyboard input backend unavailable'}
         if not text:
             if press_enter:
                 if IS_WAYLAND and WAYLAND_TOOL_PATH:
-                    _wayland_press_name('enter')
+                    return {'ok': _wayland_press_name('enter')}
                 elif pyautogui:
                     pyautogui.press('enter')
                 return {'ok': True}
             return {'ok': False, 'error': 'No text provided'}
         try:
             if IS_WAYLAND and WAYLAND_TOOL_PATH:
-                _wayland_type_text(text)
-                if press_enter:
-                    _wayland_press_name('enter')
+                if not _wayland_type_text(text):
+                    return {'ok': False, 'error': 'Wayland text input failed'}
+                if press_enter and not _wayland_press_name('enter'):
+                    return {'ok': False, 'error': 'Wayland Enter failed'}
                 return {'ok': True}
 
             typed = False
@@ -800,7 +873,7 @@ def handle_text_input(text, press_enter=False):
                 import pyperclip
                 pyperclip.copy(text)
                 if pyautogui:
-                    pyautogui.hotkey('ctrl', 'v')
+                    pyautogui.hotkey('command' if IS_MAC else 'ctrl', 'v')
                     typed = True
 
             if not typed and pyautogui:
@@ -810,7 +883,8 @@ def handle_text_input(text, press_enter=False):
                 pyautogui.press('enter')
             return {'ok': True}
         except Exception as e:
-            return {'ok': False, 'error': str(e)}
+            logger.warning('Text input failed: %s', type(e).__name__)
+            return {'ok': False, 'error': 'Text input failed'}
 
 _last_key_press_time = 0.0
 _KEY_MIN_INTERVAL = 0.07  # Max ~14 keys per second
@@ -818,10 +892,12 @@ _UNTHROTTLED_KEYS = {'backspace', 'delete'}
 
 def handle_key(action, preset='universal'):
     global _last_key_press_time
-    now = time.time()
+    if not isinstance(action, str) or not action or len(action) > 64 or not isinstance(preset, str) or len(preset) > 64:
+        return {'ok': False, 'error': 'Invalid key action or preset'}
+    now = time.monotonic()
     if action not in _UNTHROTTLED_KEYS:
         if now - _last_key_press_time < _KEY_MIN_INTERVAL:
-            return {'ok': True, 'throttled': True}
+            return {'ok': False, 'throttled': True}
         _last_key_press_time = now
 
     _log_action(f"key={action!r} preset={preset!r}")
@@ -829,9 +905,11 @@ def handle_key(action, preset='universal'):
     def press(key):
         """Press a single named key through the active backend."""
         if IS_WAYLAND and WAYLAND_TOOL_PATH:
-            _wayland_press_name(key)
+            return _wayland_press_name(key)
         elif pyautogui:
             pyautogui.press(key)
+            return True
+        return False
 
     with INPUT_LOCK:
         if not action:
@@ -840,13 +918,13 @@ def handle_key(action, preset='universal'):
         if action in ('mute', 'vol_up', 'vol_down'):
             from .audio import get_volume, set_volume, toggle_mute
             if action == 'mute':
-                toggle_mute()
+                return toggle_mute()
             elif action == 'vol_up':
                 curr = get_volume()
-                set_volume(min(100, curr['volume'] + 5))
+                return set_volume(min(100, curr['volume'] + 5))
             elif action == 'vol_down':
                 curr = get_volume()
-                set_volume(max(0, curr['volume'] - 5))
+                return set_volume(max(0, curr['volume'] - 5))
             return {'ok': True}
 
         presentation_actions = {
@@ -856,8 +934,7 @@ def handle_key(action, preset='universal'):
             'present_exit': lambda: press('esc'),
         }
         if action in presentation_actions:
-            presentation_actions[action]()
-            return {'ok': True}
+            return {'ok': presentation_actions[action]() is not False}
 
         mod_cmd = 'command' if IS_MAC else 'ctrl'
         direct_keys = {
@@ -898,18 +975,15 @@ def handle_key(action, preset='universal'):
             'lock_screen': ['ctrl', 'command', 'q'] if IS_MAC else (['win', 'l'] if IS_WINDOWS else ['ctrl', 'alt', 'l']),
         }
         if action in direct_keys:
-            InputBackend.send_keys(direct_keys[action])
-            return {'ok': True}
+            return {'ok': InputBackend.send_keys(direct_keys[action]) is not False}
 
         presets_map = load_presets()
         preset_config = presets_map.get(preset, presets_map.get('universal', {}))
         keys = preset_config.get(action)
         if keys:
-            InputBackend.send_keys(keys)
-            return {'ok': True}
+            return {'ok': InputBackend.send_keys(keys) is not False}
 
         if len(action) == 1 or action.isalnum():
-            press(action)
-            return {'ok': True}
+            return {'ok': press(action) is not False}
 
         return {'ok': False, 'error': f"Key map missing for action '{action}' in preset '{preset}'"}

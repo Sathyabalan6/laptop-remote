@@ -2,6 +2,8 @@ import sys
 import threading
 import time
 
+from .input import get_screen_bounds
+
 IS_WINDOWS = sys.platform.startswith('win')
 IS_LINUX = sys.platform.startswith('linux')
 
@@ -11,11 +13,25 @@ try:
 except ImportError:
     HAS_TKINTER = False
 
-try:
-    import pyautogui
-    SCREEN_W, SCREEN_H = pyautogui.size()
-except Exception:
-    SCREEN_W, SCREEN_H = 1920, 1080
+
+SCREEN_X, SCREEN_Y, _max_x, _max_y = get_screen_bounds()
+SCREEN_W, SCREEN_H = _max_x - SCREEN_X + 1, _max_y - SCREEN_Y + 1
+
+
+def _position_windows_overlay(root):
+    """Place the overlay over the virtual desktop, including monitors left of primary."""
+    root.geometry(f"{SCREEN_W}x{SCREEN_H}+0+0")
+    root.update_idletasks()
+    import win32con
+    import win32gui
+
+    hwnd = win32gui.GetParent(root.winfo_id()) or root.winfo_id()
+    style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+    win32gui.SetWindowLong(hwnd, win32con.GWL_EXSTYLE,
+                           style | win32con.WS_EX_LAYERED | win32con.WS_EX_TRANSPARENT | 0x08000000)
+    win32gui.SetWindowPos(hwnd, win32con.HWND_TOPMOST, SCREEN_X, SCREEN_Y, SCREEN_W, SCREEN_H,
+                          win32con.SWP_NOACTIVATE)
+
 
 class LaserOverlay:
     def __init__(self):
@@ -42,7 +58,7 @@ class LaserOverlay:
             self.root.attributes('-topmost', True)
             self.root.attributes('-transparentcolor', 'black')
             self.root.overrideredirect(True)
-            self.root.geometry(f"{SCREEN_W}x{SCREEN_H}+0+0")
+            _position_windows_overlay(self.root)
             self.canvas = tk.Canvas(self.root, bg='black', highlightthickness=0)
             self.canvas.pack(fill='both', expand=True)
             self.dot = self.canvas.create_oval(-50, -50, -30, -30, fill='red', outline='')
@@ -94,7 +110,7 @@ class LaserOverlay:
             self.root.attributes('-topmost', True)
             self.root.attributes('-transparentcolor', 'black')
             self.root.overrideredirect(True)
-            self.root.geometry(f"{SCREEN_W}x{SCREEN_H}+0+0")
+            _position_windows_overlay(self.root)
             self.canvas = tk.Canvas(self.root, bg='black', highlightthickness=0)
             self.canvas.pack(fill='both', expand=True)
             self.dot = self.canvas.create_oval(-50, -50, -30, -30, fill='red', outline='')
@@ -104,6 +120,8 @@ class LaserOverlay:
             self.root.mainloop()
         except Exception as e:
             print(f"⚠️ Failed to initialize laser overlay: {e}")
+            if self.root:
+                self.root.destroy()
             self.root = None
             self.available = False
             self._ready.set()   # unblock start() even on failure

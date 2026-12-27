@@ -32,9 +32,8 @@ class TestWsMouseMove:
         monkeypatch.setattr(websocket, "handle_mouse_move", mock_move)
 
         handler = getattr(websocket.ws_mouse_move, "__wrapped__", websocket.ws_mouse_move)
-        handler(b"bad")
-        # Length < 6 falls back to dict parsing with default 0.0, 0.0, 1.0
-        mock_move.assert_called_once_with(0.0, 0.0, 1.0)
+        assert handler(b"bad")["ok"] is False
+        mock_move.assert_not_called()
 
 
 class TestWsMouseScrollAndStop:

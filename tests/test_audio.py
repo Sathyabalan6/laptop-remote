@@ -2,7 +2,25 @@
 
 import threading
 
+import pytest
+
 from laptop_remote.core import audio
+
+
+@pytest.fixture(autouse=True)
+def simulated_audio(monkeypatch):
+    # The unit suite must not change the developer's real speakers.
+    state = {"volume": 50, "muted": False}
+    monkeypatch.setattr(audio, 'IS_WINDOWS', True)
+    monkeypatch.setattr(audio, '_get_volume_windows', lambda: dict(state))
+    def set_level(pct):
+        state["volume"] = pct
+        return True
+    def toggle():
+        state["muted"] = not state["muted"]
+        return True
+    monkeypatch.setattr(audio, '_set_volume_windows', set_level)
+    monkeypatch.setattr(audio, '_toggle_mute_windows', toggle)
 
 
 class TestAudioControls:

@@ -7,7 +7,8 @@ if (currentTab === 'keyboard') currentTab = 'mouse';
 let currentPreset = localStorage.getItem('player_preset') || 'universal';
 let mouseSensitivity = parseFloat(localStorage.getItem('mouse_sensitivity')) || 1.0;
 let screenW = 1920, screenH = 1080;
-let volumeLevel = parseInt(localStorage.getItem('volume_level')) || 50;
+let volumeLevel = Number.parseInt(localStorage.getItem('volume_level') ?? '50', 10);
+if (!Number.isFinite(volumeLevel)) volumeLevel = 50;
 let scrollDirection = localStorage.getItem('scroll_direction') || 'natural';
 let scrollSensitivity = (typeof localStorage !== 'undefined' ? parseFloat(localStorage.getItem('scroll_sensitivity')) : null) || 1.0;
 let scrollInertia = (typeof localStorage !== 'undefined' ? localStorage.getItem('scroll_inertia') : null) !== 'false';
@@ -264,7 +265,7 @@ async function revokeSingleDevice(deviceId) {
       },
       body: JSON.stringify({ device_id: deviceId })
     });
-    if (res.ok) {
+    if (res.ok && (await res.json()).ok === true) {
       showToast('🔒 Device revoked');
       if (token && token.startsWith(deviceId)) {
         localStorage.removeItem('session_token');
@@ -273,8 +274,8 @@ async function revokeSingleDevice(deviceId) {
       } else {
         loadPairedDevices();
       }
-    }
-  } catch { }
+    } else { showToast('Could not revoke device'); }
+  } catch { showToast('Could not revoke device'); }
 }
 
 function setPreset(name, isAuto = false) {

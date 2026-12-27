@@ -172,7 +172,11 @@ class TestYdotoolSocketPaths:
         """
         short_dir = tempfile.mkdtemp(prefix="yds", dir="/tmp")
         sock_path = os.path.join(short_dir, "s")
-        server = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        try:
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        except OSError as e:
+            os.rmdir(short_dir)
+            pytest.skip(f"Unix datagram sockets unavailable: {e}")
         try:
             try:
                 server.bind(sock_path)

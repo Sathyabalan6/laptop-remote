@@ -55,7 +55,7 @@ def _set_volume_windows(pct):
     global _last_known_volume, _win_volume_ctrl
     try:
         pct = max(0, min(100, int(round(float(pct)))))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         pct = _last_known_volume
     volume_ctrl = _get_win_volume_ctrl()
     if volume_ctrl:
@@ -127,7 +127,7 @@ def _set_volume_linux(pct):
     global _last_known_volume
     try:
         pct = max(0, min(100, int(round(float(pct)))))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         pct = _last_known_volume
     if shutil.which('wpctl'):
         with contextlib.suppress(Exception):
@@ -226,7 +226,7 @@ def set_volume(pct):
     with audio_lock:
         try:
             pct = max(0, min(100, int(round(float(pct)))))
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             pct = _last_known_volume
         success = False
         if IS_WINDOWS:
@@ -245,7 +245,8 @@ def set_volume(pct):
                 pyautogui.press(key)
             success = True
 
-        _last_known_volume = pct
+        if success:
+            _last_known_volume = pct
         info = {'volume': _last_known_volume, 'muted': _last_known_muted}
         if IS_WINDOWS:
             live = _get_volume_windows()

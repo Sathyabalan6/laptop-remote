@@ -110,7 +110,10 @@ class TestAuthEnforcement:
 
 
 class TestAuthenticatedEndpoints:
-    def test_mouse_endpoints(self, client, auth_token):
+    def test_mouse_endpoints(self, client, auth_token, monkeypatch):
+        from laptop_remote.core.input import InputBackend
+        for method in ("move_mouse", "click_mouse", "mouse_down", "mouse_up", "scroll_mouse"):
+            monkeypatch.setattr(InputBackend, method, lambda *args: True)
         headers = {"Authorization": f"Bearer {auth_token}"}
 
         resp_move = client.post("/mouse/move", json={"dx": 10, "dy": -5, "sens": 1.5}, headers=headers)
@@ -121,7 +124,7 @@ class TestAuthenticatedEndpoints:
         assert resp_click.status_code == 200
 
         resp_down = client.post("/mouse/click", json={"button": "left", "action": "down"}, headers=headers)
-        assert resp_down.status_code == 200
+        assert resp_down.status_code == 409
 
         resp_up = client.post("/mouse/click", json={"button": "left", "action": "up"}, headers=headers)
         assert resp_up.status_code == 200
@@ -129,15 +132,26 @@ class TestAuthenticatedEndpoints:
         resp_scroll = client.post("/mouse/scroll", json={"dy": 4}, headers=headers)
         assert resp_scroll.status_code == 200
 
-    def test_key_and_macro_endpoints(self, client, auth_token):
+    def test_key_and_macro_endpoints(self, client, auth_token, monkeypatch):
+        from laptop_remote.core import input as inp, audio
+        monkeypatch.setattr(inp.InputBackend, 'send_keys', lambda keys: True)
+        monkeypatch.setattr(audio, 'set_volume', lambda volume: {'ok': True})
+        monkeypatch.setattr(audio, 'toggle_mute', lambda: {'ok': True})
         headers = {"Authorization": f"Bearer {auth_token}"}
 
         for macro in ("copy", "paste", "app_switch", "screenshot", "close_window", "lock_screen", "vol_up", "vol_down", "mute"):
+            monkeypatch.setattr(inp, "_last_key_press_time", 0.0)
             resp = client.post("/key", json={"action": macro}, headers=headers)
             assert resp.status_code == 200
             assert resp.get_json()["ok"] is True
 
-    def test_text_endpoint(self, client, auth_token):
+    def test_text_endpoint(self, client, auth_token, monkeypatch):
+        from unittest.mock import MagicMock
+        from laptop_remote.core import input as inp
+        monkeypatch.setattr(inp, 'pyautogui', MagicMock())
+        monkeypatch.setattr(inp, 'IS_WAYLAND', False)
+        import pyperclip
+        monkeypatch.setattr(pyperclip, 'copy', lambda text: None)
         headers = {"Authorization": f"Bearer {auth_token}"}
         resp = client.post("/text", json={"text": "hello remote", "press_enter": True}, headers=headers)
         assert resp.status_code == 200

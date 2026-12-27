@@ -13,7 +13,6 @@ from ..core.auth import (
     set_pairing_pin,
 )
 from ..core.device import set_custom_device_name
-from ..core.logger import logger  # type: ignore
 from ..core.network import get_local_ip, setup_ssl_context
 from ..core.window import detect_active_preset
 from . import discovery
@@ -28,11 +27,11 @@ from ._app import (
 
 def main(custom_pin=None, ssl_enabled=False, ssl_cert=None,
          ssl_key=None, port=5000, tray_enabled=False, name=None,
-         verbose=False, quiet=False):
+         verbose=False, quiet=False, host="0.0.0.0"):
     """Start the Laptop Remote server (terminal/headless).
 
     Args:
-        custom_pin: Optional PIN/password to set at startup (overrides env var).
+        custom_pin: Optional six-digit PIN to set at startup (overrides env var).
         ssl_enabled: If True, enable HTTPS/TLS encryption.
         ssl_cert: Optional path to SSL certificate file.
         ssl_key: Optional path to SSL private key file.
@@ -60,23 +59,24 @@ def main(custom_pin=None, ssl_enabled=False, ssl_cert=None,
     except ImportError:
         qrcode = None
 
+    ip = get_local_ip() if host == "0.0.0.0" else host
+    app.config["ADVERTISED_IP"] = ip
     ssl_context = None
     scheme = "http"
     if ssl_enabled:
-        ssl_context = setup_ssl_context(ssl_cert, ssl_key)
+        ssl_context = setup_ssl_context(ssl_cert, ssl_key, ip=ip)
         scheme = "https"
 
-    ip = get_local_ip()
-    port_str = f":{port}" if port not in (80, 443) else ""
+    port_str = f":{port}" if port != (443 if ssl_enabled else 80) else ""
     url = f"{scheme}://{ip}{port_str}"
     mdns_url = f"{scheme}://remotedeck.local{port_str}"
 
     # Start mDNS registration and the preset-change monitor.
-    zeroconf_instance, service_info = discovery.register_mdns(ip, port, ssl_enabled, mdns_url)
+    zeroconf_instance, service_info = (None, None) if ip.startswith("127.") else discovery.register_mdns(ip, port, ssl_enabled, mdns_url)
     threading.Thread(target=discovery.preset_monitor, daemon=True).start()
 
     if quiet:
-        logger.info(f"Server started at {url} (PIN: {_auth.PAIRING_PIN})")
+        print(f"Server started at {url} · Pairing PIN: {_auth.PAIRING_PIN}")
     else:
         print("\n" + "=" * 52)
         print(f"  ⚡ LAPTOP REMOTE v{__version__} · TERMINAL EDITION")
@@ -88,7 +88,7 @@ def main(custom_pin=None, ssl_enabled=False, ssl_cert=None,
         if ssl_enabled:
             print("  🛡️  Transport      : Encrypted (HTTPS / WSS)")
         else:
-            print("  ⚠️  Transport      : Plaintext HTTP (use --ssl for HTTPS)")
+            print("  ⚠️  Transport      : Plaintext HTTP — trusted private Wi-Fi only; use --ssl for HTTPS")
         print("=" * 52 + "\n")
 
         if qrcode:
@@ -149,7 +149,7 @@ def main(custom_pin=None, ssl_enabled=False, ssl_cert=None,
             print(f"⚠️ System tray icon could not be launched: {e}")
 
     run_kwargs = {
-        'host': '0.0.0.0',  # noqa: S104
+        'host': host,
         'port': port,
         'debug': False,
         # Flask-SocketIO 5.x warns about the Werkzeug dev server being used in
@@ -163,4 +163,5 @@ def main(custom_pin=None, ssl_enabled=False, ssl_cert=None,
         overlay.start()
         socketio.run(app, **run_kwargs)
     finally:
+        clear_authorized_sids()
         discovery.unregister_mdns(zeroconf_instance, service_info)

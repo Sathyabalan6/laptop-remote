@@ -145,8 +145,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (typeof io === 'undefined') setInterval(checkConnection, 15000);
 
   // Register PWA service worker
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/static/sw.js').catch(() => {});
+  if (window.isSecureContext && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(error => console.warn('Offline shell unavailable:', error));
   }
 
   // Check if first-run onboarding tutorial should be shown

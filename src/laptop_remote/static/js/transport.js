@@ -20,7 +20,10 @@ async function post(url, body = {}) {
       showPinOverlay();
       return false;
     }
-    return r.ok;
+    if (!r.ok) return false;
+    const data = await r.json();
+    if (url === '/volume') updateAudioUI(data);
+    return data.ok !== false;
   } catch (e) {
     setStatus('offline');
     showToast('⚠️ Connection lost');
@@ -34,6 +37,9 @@ const HTTP_MAP = {
   mouse_move:   '/mouse/move',
   mouse_stop:   '/mouse/stop',
   mouse_scroll: '/mouse/scroll',
+  mouse_zoom:   '/mouse/zoom',
+  volume_set: '/volume',
+  volume_toggle_mute: '/volume',
   mouse_click:  '/mouse/click',
   key:          '/key',
   text:         '/text',
@@ -44,6 +50,7 @@ const HTTP_MAP = {
 };
 
 let socket = null;
+let manuallyDisconnected = false;
 
 function setStatus(s) {
   const dot = document.getElementById('statusDot');
@@ -101,6 +108,7 @@ function presetDisplayName(p) {
 let batteryPollTimer = null;
 
 function connectSocket(token) {
+  manuallyDisconnected = false;
   if (socket) { socket.disconnect(); socket = null; }
   if (batteryPollTimer) { clearInterval(batteryPollTimer); batteryPollTimer = null; }
   if (typeof io === 'undefined') return;
@@ -132,6 +140,7 @@ function connectSocket(token) {
   socket.on('disconnect', () => {
     if (batteryPollTimer) { clearInterval(batteryPollTimer); batteryPollTimer = null; }
     if (typeof stopDpadRepeat === 'function') stopDpadRepeat();
+    if (typeof updateDragLock === 'function') updateDragLock(false);
     setStatus('offline');
   });
   socket.on('connect_error', () => setStatus('offline'));
@@ -172,6 +181,8 @@ function onServerState(data) {
         handlePresetAutoSwitch(data.detected_preset);
       }
     }
+    const warning = document.getElementById('waylandWarning');
+    if (warning) warning.hidden = !data.wayland_warning;
     updateBattery(data.battery);
     if (data.audio) {
       updateAudioUI(data.audio);
@@ -181,35 +192,51 @@ function onServerState(data) {
     if (bb) bb.classList.toggle('active', blackoutActive);
   } else {
     setStatus('pairing');
+    localStorage.removeItem('session_token');
+    const warning = document.getElementById('waylandWarning');
+    if (warning) warning.hidden = true;
     showPinOverlay();
     updateBattery(null);
   }
 }
 
 async function socketSend(type, payload) {
+  if (manuallyDisconnected) return false;
   if (socket && socket.connected) {
-    if (type === 'mouse_move' && socket.volatile) {
-      socket.volatile.emit(type, payload);
-    } else {
-      socket.emit(type, payload);
+    // Never buffer high-frequency movement across disconnections.
+    if (['mouse_move', 'pointer_move', 'mouse_scroll', 'mouse_zoom'].includes(type)) {
+      socket.volatile.emit(type, payload || {});
+      return true;
     }
-    return true;
+    try {
+      const result = await socket.timeout(4000).emitWithAck(type, payload || {});
+      if (result && result.error === 'Unauthorized') {
+        localStorage.removeItem('session_token');
+        showPinOverlay();
+      }
+      if (result && result.ok === false && !result.throttled) showToast(result.error || 'Control unavailable');
+      return !!(result && result.ok);
+    } catch {
+      showToast('Command not confirmed');
+      return false; // Do not replay an ambiguous command over HTTP.
+    }
   }
-  // High-frequency movements must NOT fall back to slow HTTP POST queues.
-  if (type === 'mouse_move' || type === 'pointer_move') {
-    return false;
-  }
+  // High-frequency movements and hold-down actions require a live socket.
+  if (['mouse_move', 'pointer_move', 'pointer_on', 'blackout'].includes(type)) return false;
+  if (type === 'mouse_click' && payload?.action === 'down') return false;
   const url = HTTP_MAP[type];
+  if (type === 'volume_toggle_mute') payload = { action: 'toggle_mute' };
   return url ? post(url, payload || {}) : false;
 }
 
 async function send(action) {
   vibrate(25);
-  await socketSend('key', { action, preset: currentPreset });
+  return socketSend('key', { action, preset: currentPreset });
 }
 
 function disconnectSession() {
   if (socket && socket.connected) {
+    manuallyDisconnected = true;
     socket.disconnect();
     setStatus('offline');
     showToast('🔌 Disconnected');
@@ -241,7 +268,10 @@ async function forgetDevice() {
   }
   clearTimeout(forgetTimeout);
   vibrate(30);
-  await post('/revoke');
+  if (!(await post('/revoke'))) {
+    showToast('Could not revoke this device. Try again.');
+    return;
+  }
   localStorage.removeItem('session_token');
   showPinOverlay();
   showToast('🔒 Device forgotten');

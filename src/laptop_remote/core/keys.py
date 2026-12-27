@@ -88,7 +88,7 @@ def char_to_press(char):
     if len(char) != 1:
         return None
     # Uppercase letters need shift.
-    if char.isupper() and char.isalpha():
+    if char.isupper() and char.lower() in KEYCODES:
         return KEYCODES[char.lower()], True
     low = char.lower()
     if low in KEYCODES:

@@ -10,7 +10,7 @@ from ..core.auth import auth_lock
 from ..core.logger import logger
 from ..core.power import get_battery_percent
 from ..core.window import detect_active_preset
-from ._app import active_authorized_sids, client_connected_event, socketio
+from ._app import active_authorized_sids, broadcast_authorized, client_connected_event, prune_revoked_sids
 
 ServiceInfo: Any = None
 Zeroconf: Any = None
@@ -63,8 +63,8 @@ _cached_preset_time = 0.0
 def get_cached_preset(max_age: float = 4.0):
     """Return the cached active preset, refreshing only if stale."""
     global _cached_preset, _cached_preset_time
-    now = time.time()
-    if _cached_preset is not None and (now - _cached_preset_time) < max_age:
+    now = time.monotonic()
+    if _cached_preset_time and (now - _cached_preset_time) < max_age:
         return _cached_preset
     try:
         p = detect_active_preset()
@@ -87,19 +87,18 @@ def preset_monitor():
         client_connected_event.wait()
 
         with auth_lock:
-            authorized_sids = list(active_authorized_sids)
-        if not authorized_sids:
-            client_connected_event.clear()
-            continue
+            prune_revoked_sids()
+            if not active_authorized_sids:
+                client_connected_event.clear()
+                continue
 
         try:
             p = detect_active_preset()
             _cached_preset = p
-            _cached_preset_time = time.time()
-            if p and p != last_preset:
+            _cached_preset_time = time.monotonic()
+            if p != last_preset:
                 last_preset = p
-                for sid in authorized_sids:
-                    socketio.emit('preset_changed', {'preset': p}, to=sid)
+                broadcast_authorized('preset_changed', {'preset': p or 'universal'})
         except Exception as e:
             logger.debug(f"preset monitor: {e}")
 
@@ -111,10 +110,9 @@ def preset_monitor():
                 b = get_battery_percent()
                 if b != last_battery:
                     last_battery = b
-                    for sid in authorized_sids:
-                        socketio.emit('battery_update', {'battery': b}, to=sid)
+                    broadcast_authorized('battery_update', {'battery': b})
             except Exception as e:
                 logger.debug(f"battery monitor: {e}")
 
-        # Interval between active monitoring passes (wakes early if disconnected)
-        client_connected_event.wait(timeout=2.0)
+        # A set Event.wait() returns immediately; sleep between active passes.
+        time.sleep(2.0)

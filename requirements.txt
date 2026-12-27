@@ -2,6 +2,7 @@
 # Install with: pip install -r requirements.txt
 
 Flask>=3.0
+cryptography>=42
 Flask-SocketIO>=5.3
 simple-websocket>=1.0
 wsproto>=1.2

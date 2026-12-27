@@ -2,8 +2,10 @@ import contextlib
 import json
 import os
 import secrets
+import tempfile
 import threading
 import time
+from contextvars import ContextVar
 from functools import wraps
 
 from flask import jsonify, request, session
@@ -13,6 +15,9 @@ from .logger import logger
 auth_lock = threading.RLock()
 VALID_TOKENS = set()
 PAIRED_SESSIONS = {}
+SESSION_TTL = 30 * 24 * 60 * 60
+control_owner = ContextVar("control_owner", default=None)
+_control_limits = {}
 
 def generate_pairing_pin():
     """Always generates a fresh random 6-digit PIN (used for rotation after pairing)."""
@@ -20,13 +25,21 @@ def generate_pairing_pin():
 
 # At startup only: honour LAPTOP_REMOTE_PIN env var for a fixed/custom PIN.
 _env_pin = os.environ.get('LAPTOP_REMOTE_PIN', '').strip()
-PAIRING_PIN = _env_pin if _env_pin else generate_pairing_pin()
+def valid_pin(pin):
+    return isinstance(pin, str) and len(pin) == 6 and pin.isascii() and pin.isdigit()
+
+
+PAIRING_PIN = _env_pin if valid_pin(_env_pin) else generate_pairing_pin()
+if _env_pin and not valid_pin(_env_pin):
+    logger.warning("Ignoring invalid LAPTOP_REMOTE_PIN: expected six ASCII digits")
 
 def set_pairing_pin(pin):
     """Override the pairing PIN (called once at startup for --pin CLI arg)."""
     global PAIRING_PIN
+    if not valid_pin(pin):
+        raise ValueError("Pairing PIN must contain exactly six ASCII digits")
     with auth_lock:
-        PAIRING_PIN = str(pin).strip()
+        PAIRING_PIN = pin
 
 
 def is_localhost(addr):
@@ -145,32 +158,58 @@ def _get_sessions_file_path():
         return None
 
 
-def _save_sessions_to_disk(tokens_snapshot=None, sessions_snapshot=None):
-    """Persist authorized device tokens and metadata to disk with secure 0600 permissions.
+def _save_sessions_to_disk():
+    """Serialize mutations and atomic disk writes under the same reentrant lock."""
+    with auth_lock:
+        path = _get_sessions_file_path()
+        if not path:
+            return
+        temp_path = None
+        try:
+            fd, temp_path = tempfile.mkstemp(prefix=".sessions-", dir=os.path.dirname(path))
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump({'tokens': list(VALID_TOKENS), 'sessions': PAIRED_SESSIONS}, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temp_path, path)
+        except OSError as e:
+            logger.error("Could not persist session changes: %s", e)
+            raise
+        finally:
+            if temp_path:
+                with contextlib.suppress(OSError):
+                    os.unlink(temp_path)
 
-    Always executed outside of auth_lock to prevent blocking concurrent connects.
-    """
-    path = _get_sessions_file_path()
-    if not path:
-        return
-    if tokens_snapshot is None or sessions_snapshot is None:
-        with auth_lock:
-            tokens_snapshot = list(VALID_TOKENS)
-            sessions_snapshot = dict(PAIRED_SESSIONS)
-    try:
-        data = {
-            'tokens': tokens_snapshot,
-            'sessions': sessions_snapshot,
-        }
-        temp_path = f"{path}.tmp"
-        fd = os.open(temp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with open(fd, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=2)
-        with contextlib.suppress(OSError):
-            os.chmod(temp_path, 0o600)
-        os.replace(temp_path, path)
-    except Exception as e:
-        logger.debug(f"Error persisting sessions: {e}")
+
+def token_valid(token):
+    """Validate type and absolute lifetime; in-memory test/legacy tokens remain compatible."""
+    with auth_lock:
+        if not isinstance(token, str) or token not in VALID_TOKENS:
+            return False
+        data = PAIRED_SESSIONS.get(token)
+        if data is None:
+            return True
+        created = data.get('created_at')
+        return isinstance(created, (int, float)) and 0 <= time.time() - created < SESSION_TTL
+
+
+def allow_control(token):
+    """Bound an authorized client's request rate while allowing normal 60fps gestures."""
+    now = time.monotonic()
+    with auth_lock:
+        allowance, last = _control_limits.get(token, (240.0, now))
+        allowance = min(240.0, allowance + max(0.0, now - last) * 180.0)
+        if allowance < 1:
+            _control_limits[token] = (allowance, now)
+            return False
+        _control_limits[token] = (allowance - 1, now)
+        return True
+
+
+def request_token():
+    data = request.get_json(silent=True)
+    token = request.headers.get('Authorization') or (data.get('token') if isinstance(data, dict) else None)
+    return token.removeprefix('Bearer ') if isinstance(token, str) else None
 
 
 def _load_persisted_sessions():
@@ -185,10 +224,17 @@ def _load_persisted_sessions():
             tokens = data.get('tokens')
             sessions = data.get('sessions')
             if isinstance(tokens, list) and isinstance(sessions, dict):
-                VALID_TOKENS.update(tok for tok in tokens if isinstance(tok, str))
-                for k, v in sessions.items():
-                    if isinstance(k, str) and isinstance(v, dict):
-                        PAIRED_SESSIONS[k] = v
+                with auth_lock:
+                    for k in tokens:
+                        if not isinstance(k, str):
+                            continue
+                        v = sessions.get(k)
+                        if not isinstance(v, dict):
+                            continue
+                        created = v.get('created_at')
+                        if isinstance(created, (int, float)) and 0 <= time.time() - created < SESSION_TTL:
+                            VALID_TOKENS.add(k)
+                            PAIRED_SESSIONS[k] = v
     except Exception as e:
         logger.debug(f"Error loading persisted sessions: {e}")
 
@@ -198,7 +244,7 @@ _load_persisted_sessions()
 
 
 def register_session(token, client_ip, device_name="Phone"):
-    """Register a new active device session token with metadata and persist it outside auth_lock."""
+    """Register a new device and persist it atomically."""
     with auth_lock:
         VALID_TOKENS.add(token)
         PAIRED_SESSIONS[token] = {
@@ -208,9 +254,12 @@ def register_session(token, client_ip, device_name="Phone"):
             'created_at': time.time(),
             'last_seen': time.time(),
         }
-        tokens_snap = list(VALID_TOKENS)
-        sessions_snap = dict(PAIRED_SESSIONS)
-    _save_sessions_to_disk(tokens_snap, sessions_snap)
+        try:
+            _save_sessions_to_disk()
+        except OSError:
+            VALID_TOKENS.discard(token)
+            PAIRED_SESSIONS.pop(token, None)
+            raise
 
 
 def touch_session(token):
@@ -221,39 +270,29 @@ def touch_session(token):
 
 
 def revoke_session(token_or_id):
-    """Revoke a single session token or token ID and update persistent storage outside auth_lock."""
+    """Revoke one session and persist the reduced token set before returning."""
     with auth_lock:
-        target_token = None
-        for tok, data in list(PAIRED_SESSIONS.items()):
-            if tok == token_or_id or data.get('id') == token_or_id:
-                target_token = tok
-                break
-        if target_token:
-            VALID_TOKENS.discard(target_token)
-            PAIRED_SESSIONS.pop(target_token, None)
-            tokens_snap = list(VALID_TOKENS)
-            sessions_snap = dict(PAIRED_SESSIONS)
-        elif token_or_id in VALID_TOKENS:
-            VALID_TOKENS.discard(token_or_id)
-            tokens_snap = list(VALID_TOKENS)
-            sessions_snap = dict(PAIRED_SESSIONS)
-        else:
+        target = next((tok for tok, data in PAIRED_SESSIONS.items()
+                       if tok == token_or_id or data.get('id') == token_or_id), None)
+        if target is None:
+            target = token_or_id if isinstance(token_or_id, str) and token_or_id in VALID_TOKENS else None
+        if target is None:
             return False
-    _save_sessions_to_disk(tokens_snap, sessions_snap)
-    return True
+        VALID_TOKENS.discard(target)
+        PAIRED_SESSIONS.pop(target, None)
+        _control_limits.pop(target, None)
+        _save_sessions_to_disk()
+        return True
 
 
 def revoke_all_sessions():
-    """Revoke all paired sessions in memory and purge persisted session storage outside auth_lock."""
+    """Revoke everything under the same lock used by registration."""
     with auth_lock:
         VALID_TOKENS.clear()
         PAIRED_SESSIONS.clear()
-    path = _get_sessions_file_path()
-    if path and os.path.exists(path):
-        try:
-            os.remove(path)
-        except OSError as e:
-            logger.debug(f"Failed to remove sessions file {path}: {e}")
+        _control_limits.clear()
+        _save_sessions_to_disk()
+
 
 def get_active_sessions():
     """Return a list of currently paired and authorized device sessions."""
@@ -267,29 +306,55 @@ def get_active_sessions():
                 'last_seen': data.get('last_seen', 0),
             }
             for tok, data in PAIRED_SESSIONS.items()
-            if tok in VALID_TOKENS
+            if token_valid(tok)
         ]
 
 def require_auth(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        token = request.headers.get('Authorization') or (request.get_json(silent=True) or {}).get('token')
-        if token and token.startswith('Bearer '):
-            token = token[7:]
+        token = request_token()
         with auth_lock:
-            is_valid = bool(token and token in VALID_TOKENS)
-        if not is_valid:
-            return jsonify({'ok': False, 'error': 'Unauthorized'}), 401
-        return f(*args, **kwargs)
+            if not token_valid(token):
+                return jsonify({'ok': False, 'error': 'Unauthorized'}), 401
+            data = request.get_json(silent=True)
+            release = request.path in ('/mouse/stop', '/pointer/off') or (
+                isinstance(data, dict) and (
+                    (request.path == '/mouse/click' and data.get('action') == 'up') or
+                    (request.path == '/screen/blackout' and data.get('on') is False)))
+            if request.method == 'POST' and not release and not allow_control(token):
+                return jsonify({'ok': False, 'error': 'Command rate limit exceeded'}), 429
+            touch_session(token)
+            owner = control_owner.set(token)
+            try:
+                return f(*args, **kwargs)
+            except (ValueError, TypeError, OverflowError):
+                return jsonify({'ok': False, 'error': 'Invalid input'}), 400
+            finally:
+                control_owner.reset(owner)
     return decorated
+
 
 def socket_require_auth(f):
     @wraps(f)
     def wrapper(*args, **kwargs):
         token = session.get('token')
         with auth_lock:
-            is_valid = bool(token and token in VALID_TOKENS)
-        if not is_valid:
-            return
-        return f(*args, **kwargs)
+            if not token_valid(token):
+                return {'ok': False, 'error': 'Unauthorized'}
+            data = args[0] if args else None
+            release = f.__name__ in ('ws_mouse_stop', 'ws_pointer_off') or (
+                isinstance(data, dict) and (
+                    (f.__name__ == 'ws_mouse_click' and data.get('action') == 'up') or
+                    (f.__name__ == 'ws_blackout' and data.get('on') is False)))
+            if not release and not allow_control(token):
+                return {'ok': False, 'throttled': True}
+            touch_session(token)
+            owner = control_owner.set(token)
+            try:
+                result = f(*args, **kwargs)
+                return result if result is not None else {'ok': True}
+            except (ValueError, TypeError, OverflowError):
+                return {'ok': False, 'error': 'Invalid input'}
+            finally:
+                control_owner.reset(owner)
     return wrapper

@@ -1,6 +1,5 @@
 """Allow running the app with ``python -m laptop_remote``."""
 
-import sys
 
 from .cli import main
 

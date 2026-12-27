@@ -2,7 +2,7 @@ import platform
 import socket
 
 from ..core.audio import get_volume
-from ..core.auth import VALID_TOKENS, auth_lock
+from ..core.auth import token_valid
 from ..core.device import get_device_display_name
 from ..core.input import is_wayland_missing_daemon
 from ..core.overlay import SCREEN_H, SCREEN_W
@@ -17,10 +17,9 @@ def build_state(token=None, redact=None):
     If `token` is unauthenticated (or `redact=True`), sensitive telemetry
     (hostname, platform, battery, volume, active preset) is structurally redacted.
     """
-    with auth_lock:
-        is_auth = bool(token and token in VALID_TOKENS)
+    is_auth = token_valid(token)
 
-    should_redact = (not is_auth) if redact is None else redact
+    should_redact = not is_auth or bool(redact)
 
     # Baseline telemetry safe to send during initial PIN handshake
     state = {
@@ -28,7 +27,7 @@ def build_state(token=None, redact=None):
         'screen_w': SCREEN_W,
         'screen_h': SCREEN_H,
         'overlay_available': overlay.available,
-        'blackout': bool(overlay.blackout and overlay.available),
+        'blackout': bool(is_auth and overlay.blackout and overlay.available),
         'hostname': None,
         'device_name': None,
         'platform': None,
