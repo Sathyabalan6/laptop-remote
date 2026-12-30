@@ -44,7 +44,7 @@ jobs:
         run: .\dist\LaptopRemote-CLI.exe --help
 
       - name: Upload Windows Executable
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: LaptopRemote-Windows-CLI
           path: dist/LaptopRemote-CLI.exe
@@ -75,7 +75,7 @@ jobs:
           python -c "from laptop_remote.server import app; assert app.test_client().get('/').status_code == 200; assert app.test_client().get('/sw.js').status_code == 200"
 
       - name: Upload Distribution Artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-distributions
           path: dist/*
