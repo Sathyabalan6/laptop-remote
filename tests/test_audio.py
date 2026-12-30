@@ -82,3 +82,58 @@ class TestAudioControls:
             t.join()
 
         assert not errors
+
+
+class TestAudioPlatformParsers:
+    def test_linux_wpctl_parse_and_timeout(self, monkeypatch):
+        calls = []
+
+        def fake_check_output(cmd, **kwargs):
+            calls.append((cmd, kwargs.get("timeout")))
+            return b"Volume: 0.65 [MUTED]\n"
+
+        monkeypatch.setattr(audio.shutil, "which", lambda name: "/usr/bin/wpctl" if name == "wpctl" else None)
+        monkeypatch.setattr(audio.subprocess, "check_output", fake_check_output)
+
+        assert audio._get_volume_linux() == {"volume": 65, "muted": True}
+        assert calls[0][1] == audio._SUBPROCESS_TIMEOUT
+
+    def test_linux_amixer_parse_and_timeout(self, monkeypatch):
+        calls = []
+
+        def fake_check_output(cmd, **kwargs):
+            calls.append((cmd, kwargs.get("timeout")))
+            return b"Mono: Playback 40 [40%] [on]\n"
+
+        monkeypatch.setattr(audio.shutil, "which", lambda name: "/usr/bin/amixer" if name == "amixer" else None)
+        monkeypatch.setattr(audio.subprocess, "check_output", fake_check_output)
+
+        assert audio._get_volume_linux() == {"volume": 40, "muted": False}
+        assert calls[0][1] == audio._SUBPROCESS_TIMEOUT
+
+    def test_linux_pactl_parse_and_timeout(self, monkeypatch):
+        calls = []
+
+        def fake_check_output(cmd, **kwargs):
+            calls.append((cmd, kwargs.get("timeout")))
+            if "get-sink-mute" in cmd:
+                return b"Mute: yes\n"
+            return b"Volume: front-left: 32768 /  50% / -18.06 dB\n"
+
+        monkeypatch.setattr(audio.shutil, "which", lambda name: "/usr/bin/pactl" if name == "pactl" else None)
+        monkeypatch.setattr(audio.subprocess, "check_output", fake_check_output)
+
+        assert audio._get_volume_linux() == {"volume": 50, "muted": True}
+        assert all(timeout == audio._SUBPROCESS_TIMEOUT for _, timeout in calls)
+
+    def test_mac_osascript_parse_and_timeout(self, monkeypatch):
+        calls = []
+
+        def fake_check_output(cmd, **kwargs):
+            calls.append((cmd, kwargs.get("timeout")))
+            return b"72\n" if "output volume" in cmd[2] else b"false\n"
+
+        monkeypatch.setattr(audio.subprocess, "check_output", fake_check_output)
+
+        assert audio._get_volume_mac() == {"volume": 72, "muted": False}
+        assert all(timeout == audio._SUBPROCESS_TIMEOUT for _, timeout in calls)

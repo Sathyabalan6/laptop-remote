@@ -48,6 +48,12 @@ class LaserOverlay:
         # the real cursor.
         self.available = False
         self._x11_backend = None
+        self._watchdog_started = False
+
+    def _ensure_watchdog(self):
+        if not self._watchdog_started:
+            self._watchdog_started = True
+            threading.Thread(target=self._watchdog_loop, daemon=True).start()
 
     def init_with_parent(self, parent_root):
         if not (HAS_TKINTER and IS_WINDOWS and parent_root):
@@ -65,7 +71,7 @@ class LaserOverlay:
             self.root.withdraw()
             self.available = True
             self._ready.set()
-            threading.Thread(target=self._watchdog_loop, daemon=True).start()
+            self._ensure_watchdog()
         except Exception as e:
             print(f"⚠️ Failed to attach laser overlay to parent: {e}")
             self.root = None
@@ -82,7 +88,7 @@ class LaserOverlay:
             if backend.start():
                 self._x11_backend = backend
                 self.available = True
-                threading.Thread(target=self._watchdog_loop, daemon=True).start()
+                self._ensure_watchdog()
                 return
 
         if not (HAS_TKINTER and IS_WINDOWS):
@@ -95,7 +101,7 @@ class LaserOverlay:
         ready = self._ready.wait(timeout=5.0)
         if not ready:
             print("⚠️ Laser overlay took too long to initialize — pointer may be unavailable.")
-        threading.Thread(target=self._watchdog_loop, daemon=True).start()
+        self._ensure_watchdog()
 
     def _watchdog_loop(self):
         while True:

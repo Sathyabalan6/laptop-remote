@@ -15,6 +15,7 @@ from ..core.auth import (
     is_ip_locked,
     is_localhost,
     register_session,
+    resolve_session_token,
     revoke_session,
     token_valid,
     request_token,
@@ -120,8 +121,7 @@ def revoke():
         if target not in (token, token[:8]) and not is_localhost(request.remote_addr):
             return jsonify({'ok': False, 'error': 'Manage other devices from the host laptop'}), 403
         target = token if target == token[:8] else target
-        target_token = next((t for t, d in _auth.PAIRED_SESSIONS.items()
-                             if target in (t, d.get('id'))), target)
+        target_token = resolve_session_token(target) or target
         try:
             revoked = revoke_session(target_token)
         finally:

@@ -64,19 +64,22 @@ DEFAULT_PRESETS = {
     "skip_back": "j",
     "skip_forward_30": ["l", "l", "l"],
     "next": ["shift", "n"],
+    "prev": ["shift", "p"],
     "fullscreen": "f",
     "subtitles": "c",
-    "back": ["alt", "left"],
+    "subtitles_size_up": "+",
+    "subtitles_size_down": "-",
+    "theater_mode": "t",
+    "miniplayer": "i",
+    "speed_up": ["shift", "."],
+    "speed_down": ["shift", ","],
     "search_focus": "/",
     "search_url": ["ctrl", "l"],
     "skip_intro": "s",
-    "speed_up": ["shift", ">"],
-    "speed_down": ["shift", "<"],
-    "theater_mode": "t",
-    "miniplayer": "i",
-    "subtitles_size_up": "+",
-    "subtitles_size_down": "-",
-    "audio_track_cycle": "b"
+    "browser_tab_next": ["ctrl", "tab"],
+    "browser_tab_prev": ["ctrl", "shift", "tab"],
+    "browser_reload": "f5",
+    "back": ["alt", "left"]
   },
   "universal": {
     "play_pause": "space",
@@ -84,19 +87,25 @@ DEFAULT_PRESETS = {
     "skip_back": "left",
     "skip_forward_30": ["right", "right", "right"],
     "next": "right",
+    "prev": "left",
     "fullscreen": "f",
     "subtitles": "c",
-    "back": ["alt", "left"],
+    "subtitles_sync_advance": "z",
+    "subtitles_sync_delay": ["shift", "z"],
+    "audio_track_cycle": "a",
+    "audio_sync_advance": ["ctrl", "-"],
+    "audio_sync_delay": ["ctrl", "+"],
+    "theater_mode": "t",
+    "miniplayer": "i",
+    "speed_up": ["shift", "."],
+    "speed_down": ["shift", ","],
     "search_focus": "/",
     "search_url": ["ctrl", "l"],
     "skip_intro": "s",
-    "speed_up": ["shift", ">"],
-    "speed_down": ["shift", "<"],
-    "theater_mode": "t",
-    "miniplayer": "i",
-    "subtitles_size_up": "+",
-    "subtitles_size_down": "-",
-    "audio_track_cycle": "b"
+    "browser_tab_next": ["ctrl", "tab"],
+    "browser_tab_prev": ["ctrl", "shift", "tab"],
+    "browser_reload": "f5",
+    "back": ["alt", "left"]
   },
   "vlc": {
     "play_pause": "space",
@@ -104,18 +113,25 @@ DEFAULT_PRESETS = {
     "skip_back": "left",
     "skip_forward_30": ["right", "right", "right"],
     "next": ["ctrl", "right"],
+    "prev": ["ctrl", "left"],
     "fullscreen": "f",
     "subtitles": "v",
-    "back": ["alt", "left"],
-    "search_focus": "/",
-    "search_url": ["ctrl", "l"],
+    "subtitles_sync_advance": "g",
+    "subtitles_sync_delay": "h",
+    "audio_track_cycle": "b",
+    "audio_sync_advance": "j",
+    "audio_sync_delay": "k",
+    "theater_mode": "f",
+    "miniplayer": "i",
     "speed_up": "]",
     "speed_down": "[",
-    "subtitles_sync_advance": "h",
-    "subtitles_sync_delay": "g",
-    "audio_track_cycle": "b",
-    "audio_sync_advance": "k",
-    "audio_sync_delay": "j"
+    "search_focus": "/",
+    "search_url": ["ctrl", "l"],
+    "skip_intro": "s",
+    "browser_tab_next": ["ctrl", "tab"],
+    "browser_tab_prev": ["ctrl", "shift", "tab"],
+    "browser_reload": "f5",
+    "back": ["alt", "left"]
   }
 }
 
@@ -152,15 +168,15 @@ def _write_presets(data):
 
 
 def _load_default_presets():
-    """Return hardcoded defaults layered with bundled package presets.json."""
+    """Return bundled package presets.json, falling back to DEFAULT_PRESETS."""
     defaults = {k: dict(v) for k, v in DEFAULT_PRESETS.items()}
     bundled_path = _bundled_presets_path()
-    if bundled_path is not None and os.path.exists(str(bundled_path)):
+    if bundled_path is not None and bundled_path.is_file():
         try:
             bundled = json.loads(bundled_path.read_text(encoding='utf-8'))
             if _valid_presets(bundled):
                 for k, v in bundled.items():
-                    defaults.setdefault(k, v)
+                    defaults[k] = v
         except (OSError, ValueError) as e:
             print(f"Could not read bundled presets: {e}")
     return defaults

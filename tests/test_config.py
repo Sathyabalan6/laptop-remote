@@ -60,11 +60,13 @@ class TestSavePresets:
 class TestBundledPresets:
     def test_bundled_defaults_loaded(self, monkeypatch):
         # Remove user presets so bundled defaults are exercised alone
+        import importlib.resources as res
+        bundled = json.loads(res.files("laptop_remote").joinpath("presets.json").read_text(encoding="utf-8"))
         monkeypatch.setattr(config, "PRESETS_PATH", "/nonexistent/path/presets.json")
         presets = config.load_presets()
-        assert "universal" in presets
-        assert "youtube_hotstar" in presets
-        assert "vlc" in presets
+        assert presets == bundled
+        assert presets["vlc"]["audio_sync_advance"] == "j"
+        assert presets["universal"]["audio_track_cycle"] == "a"
 
     def test_user_presets_override_bundled(self, monkeypatch, tmp_path):
         custom = tmp_path / "presets.json"

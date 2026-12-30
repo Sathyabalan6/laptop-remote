@@ -83,11 +83,14 @@ def _toggle_mute_windows():
     return False
 
 
+_SUBPROCESS_TIMEOUT = 2.0
+
+
 def _get_volume_linux():
     global _last_known_volume, _last_known_muted
     if shutil.which('wpctl'):
         with contextlib.suppress(Exception):
-            out = subprocess.check_output(['wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'], stderr=subprocess.DEVNULL).decode()
+            out = subprocess.check_output(['wpctl', 'get-volume', '@DEFAULT_AUDIO_SINK@'], stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT).decode()
             muted = '[MUTED]' in out
             match = re.search(r'Volume:\s*([\d\.]+)', out)
             if match:
@@ -98,7 +101,7 @@ def _get_volume_linux():
 
     if shutil.which('amixer'):
         with contextlib.suppress(Exception):
-            out = subprocess.check_output(['amixer', 'get', 'Master'], stderr=subprocess.DEVNULL).decode()
+            out = subprocess.check_output(['amixer', 'get', 'Master'], stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT).decode()
             vol_match = re.search(r'\[(\d+)%\]', out)
             mute_match = re.search(r'\[(on|off)\]', out)
             if vol_match:
@@ -110,9 +113,9 @@ def _get_volume_linux():
 
     if shutil.which('pactl'):
         with contextlib.suppress(Exception):
-            out = subprocess.check_output(['pactl', 'get-sink-volume', '@DEFAULT_SINK@'], stderr=subprocess.DEVNULL).decode()
+            out = subprocess.check_output(['pactl', 'get-sink-volume', '@DEFAULT_SINK@'], stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT).decode()
             match = re.search(r'(\d+)%', out)
-            mute_out = subprocess.check_output(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'], stderr=subprocess.DEVNULL).decode()
+            mute_out = subprocess.check_output(['pactl', 'get-sink-mute', '@DEFAULT_SINK@'], stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT).decode()
             muted = 'yes' in mute_out.lower()
             if match:
                 vol = int(match.group(1))
@@ -132,19 +135,19 @@ def _set_volume_linux(pct):
     if shutil.which('wpctl'):
         with contextlib.suppress(Exception):
             val = pct / 100.0
-            subprocess.run(['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f"{val:.2f}"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', f"{val:.2f}"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT)
             _last_known_volume = pct
             return True
 
     if shutil.which('amixer'):
         with contextlib.suppress(Exception):
-            subprocess.run(['amixer', 'sset', 'Master', f"{pct}%"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(['amixer', 'sset', 'Master', f"{pct}%"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT)
             _last_known_volume = pct
             return True
 
     if shutil.which('pactl'):
         with contextlib.suppress(Exception):
-            subprocess.run(['pactl', 'set-sink-volume', '@DEFAULT_SINK@', f"{pct}%"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(['pactl', 'set-sink-volume', '@DEFAULT_SINK@', f"{pct}%"], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT)
             _last_known_volume = pct
             return True
 
@@ -155,17 +158,17 @@ def _toggle_mute_linux():
     global _last_known_muted
     if shutil.which('wpctl'):
         with contextlib.suppress(Exception):
-            subprocess.run(['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT)
             return True
 
     if shutil.which('amixer'):
         with contextlib.suppress(Exception):
-            subprocess.run(['amixer', 'sset', 'Master', 'toggle'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(['amixer', 'sset', 'Master', 'toggle'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT)
             return True
 
     if shutil.which('pactl'):
         with contextlib.suppress(Exception):
-            subprocess.run(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', 'toggle'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(['pactl', 'set-sink-mute', '@DEFAULT_SINK@', 'toggle'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT)
             return True
 
     return False
@@ -174,8 +177,8 @@ def _toggle_mute_linux():
 def _get_volume_mac():
     global _last_known_volume, _last_known_muted
     with contextlib.suppress(Exception):
-        vol_out = subprocess.check_output(['osascript', '-e', 'output volume of (get volume settings)'], stderr=subprocess.DEVNULL).decode().strip()
-        mute_out = subprocess.check_output(['osascript', '-e', 'output muted of (get volume settings)'], stderr=subprocess.DEVNULL).decode().strip()
+        vol_out = subprocess.check_output(['osascript', '-e', 'output volume of (get volume settings)'], stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT).decode().strip()
+        mute_out = subprocess.check_output(['osascript', '-e', 'output muted of (get volume settings)'], stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT).decode().strip()
         vol = int(vol_out)
         muted = mute_out.lower() == 'true'
         _last_known_volume = vol
@@ -188,7 +191,7 @@ def _set_volume_mac(pct):
     global _last_known_volume
     pct = max(0, min(100, int(pct)))
     with contextlib.suppress(Exception):
-        subprocess.run(['osascript', '-e', f'set volume output volume {pct}'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(['osascript', '-e', f'set volume output volume {pct}'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT)
         _last_known_volume = pct
         return True
     return False
@@ -196,28 +199,25 @@ def _set_volume_mac(pct):
 
 def _toggle_mute_mac():
     with contextlib.suppress(Exception):
-        subprocess.run(['osascript', '-e', 'set volume output muted not (output muted of (get volume settings))'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(['osascript', '-e', 'set volume output muted not (output muted of (get volume settings))'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=_SUBPROCESS_TIMEOUT)
         return True
     return False
+
+
+def _read_live_volume():
+    if IS_WINDOWS:
+        return _get_volume_windows()
+    if IS_LINUX:
+        return _get_volume_linux()
+    if IS_MAC:
+        return _get_volume_mac()
+    return None
 
 
 def get_volume():
     """Returns a dict {'volume': int (0-100), 'muted': bool} representing current OS audio state."""
     with audio_lock:
-        if IS_WINDOWS:
-            res = _get_volume_windows()
-            if res is not None:
-                return res
-        elif IS_LINUX:
-            res = _get_volume_linux()
-            if res is not None:
-                return res
-        elif IS_MAC:
-            res = _get_volume_mac()
-            if res is not None:
-                return res
-
-        return {'volume': _last_known_volume, 'muted': _last_known_muted}
+        return _read_live_volume() or {'volume': _last_known_volume, 'muted': _last_known_muted}
 
 
 def set_volume(pct):
@@ -247,19 +247,7 @@ def set_volume(pct):
 
         if success:
             _last_known_volume = pct
-        info = {'volume': _last_known_volume, 'muted': _last_known_muted}
-        if IS_WINDOWS:
-            live = _get_volume_windows()
-            if live:
-                info = live
-        elif IS_LINUX:
-            live = _get_volume_linux()
-            if live:
-                info = live
-        elif IS_MAC:
-            live = _get_volume_mac()
-            if live:
-                info = live
+        info = _read_live_volume() or {'volume': _last_known_volume, 'muted': _last_known_muted}
         info['ok'] = success
         return info
 
@@ -281,18 +269,6 @@ def toggle_mute():
             _last_known_muted = not _last_known_muted
             success = True
 
-        info = {'volume': _last_known_volume, 'muted': _last_known_muted}
-        if IS_WINDOWS:
-            live = _get_volume_windows()
-            if live:
-                info = live
-        elif IS_LINUX:
-            live = _get_volume_linux()
-            if live:
-                info = live
-        elif IS_MAC:
-            live = _get_volume_mac()
-            if live:
-                info = live
+        info = _read_live_volume() or {'volume': _last_known_volume, 'muted': _last_known_muted}
         info['ok'] = success
         return info

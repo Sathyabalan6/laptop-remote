@@ -36,11 +36,11 @@ class TestSetPairingPin:
 
 
 class TestIsLocalhost:
-    @pytest.mark.parametrize("addr", ["127.0.0.1", "::1", "localhost", "testclient"])
+    @pytest.mark.parametrize("addr", ["127.0.0.1", "::1", "localhost"])
     def test_localhost_addresses(self, addr):
         assert auth.is_localhost(addr) is True
 
-    @pytest.mark.parametrize("addr", ["192.168.1.5", "10.0.0.1", "", None])
+    @pytest.mark.parametrize("addr", ["192.168.1.5", "10.0.0.1", "testclient", "", None])
     def test_non_localhost_addresses(self, addr):
         assert auth.is_localhost(addr) is False
 

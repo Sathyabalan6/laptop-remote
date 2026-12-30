@@ -46,7 +46,7 @@ def is_localhost(addr):
     """Check whether a client address is on localhost/loopback."""
     if not addr:
         return False
-    return addr in ('127.0.0.1', '::1', 'localhost', 'testclient')
+    return addr in ('127.0.0.1', '::1', 'localhost')
 
 
 failed_attempts_by_ip = {}
@@ -269,13 +269,20 @@ def touch_session(token):
             PAIRED_SESSIONS[token]['last_seen'] = time.time()
 
 
-def revoke_session(token_or_id):
-    """Revoke one session and persist the reduced token set before returning."""
+def resolve_session_token(token_or_id):
+    """Resolve a full token or 8-char session ID to its stored token."""
     with auth_lock:
         target = next((tok for tok, data in PAIRED_SESSIONS.items()
                        if tok == token_or_id or data.get('id') == token_or_id), None)
-        if target is None:
-            target = token_or_id if isinstance(token_or_id, str) and token_or_id in VALID_TOKENS else None
+        if target is None and isinstance(token_or_id, str) and token_or_id in VALID_TOKENS:
+            return token_or_id
+        return target
+
+
+def revoke_session(token_or_id):
+    """Revoke one session and persist the reduced token set before returning."""
+    with auth_lock:
+        target = resolve_session_token(token_or_id)
         if target is None:
             return False
         VALID_TOKENS.discard(target)
@@ -313,6 +320,7 @@ def require_auth(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         token = request_token()
+        # shortcut: auth_lock serializes revoke with control actions; split only if audio/input moves off the lock.
         with auth_lock:
             if not token_valid(token):
                 return jsonify({'ok': False, 'error': 'Unauthorized'}), 401

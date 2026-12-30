@@ -19,14 +19,6 @@ from flask_socketio import SocketIO
 
 from ..core import _tkinter_guard  # noqa: F401
 
-try:
-    import pyautogui
-    if pyautogui:
-        pyautogui.FAILSAFE = False
-        pyautogui.PAUSE = 0
-except (Exception, SystemExit):
-    pyautogui = None
-
 # Safe console reconfigure for Windows Unicode emojis
 stdout_reconfig = getattr(sys.stdout, 'reconfigure', None)
 if callable(stdout_reconfig):
@@ -34,16 +26,6 @@ if callable(stdout_reconfig):
 stderr_reconfig = getattr(sys.stderr, 'reconfigure', None)
 if callable(stderr_reconfig):
     stderr_reconfig(errors='replace')
-
-
-def resource_path(relative):
-    """Resolve a packaged resource path (works in source and frozen builds).
-
-    Static assets live next to this module (``laptop_remote/static``) in both
-    source and PyInstaller builds, so we anchor on ``__file__``.
-    """
-    base = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(base, relative)
 
 
 # Static assets live at ``laptop_remote/static`` — one level up from ``server/``.
