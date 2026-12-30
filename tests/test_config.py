@@ -57,6 +57,23 @@ class TestSavePresets:
         assert config.save_presets("invalid_string") is False
 
 
+class TestBundledPresets:
+    def test_bundled_defaults_loaded(self, monkeypatch):
+        # Remove user presets so bundled defaults are exercised alone
+        monkeypatch.setattr(config, "PRESETS_PATH", "/nonexistent/path/presets.json")
+        presets = config.load_presets()
+        assert "universal" in presets
+        assert "youtube_hotstar" in presets
+        assert "vlc" in presets
+
+    def test_user_presets_override_bundled(self, monkeypatch, tmp_path):
+        custom = tmp_path / "presets.json"
+        custom.write_text(json.dumps({"universal": {"play_pause": "enter"}}))
+        monkeypatch.setattr(config, "PRESETS_PATH", str(custom))
+        presets = config.load_presets()
+        assert presets["universal"]["play_pause"] == "enter"
+
+
 class TestExecutableDir:
     def test_returns_existing_directory(self):
         d = config.get_executable_dir()

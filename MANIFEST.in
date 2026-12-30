@@ -1,0 +1,4 @@
+include README.md LICENSE pyproject.toml requirements.txt
+recursive-include src/laptop_remote/static *
+recursive-include src/laptop_remote *.json *.svg *.webmanifest
+graft src/laptop_remote

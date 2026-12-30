@@ -6,7 +6,7 @@ block_cipher = None
 
 datas = [
     ('src/laptop_remote/static', 'laptop_remote/static'),
-    ('presets.json', '.'),
+    ('src/laptop_remote/presets.json', '.'),
 ]
 
 icon_file = 'assets/logo.ico' if os.path.exists('assets/logo.ico') else ('logo.ico' if os.path.exists('logo.ico') else None)

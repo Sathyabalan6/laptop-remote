@@ -4,11 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "laptop-remote"
-version = "1.0.24"
+dynamic = ["version"]
 description = "Control your laptop from a phone over local Wi-Fi — mouse, keyboard, media, and presentation laser pointer."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Laptop Remote Contributors" }]
 keywords = ["remote", "trackpad", "mouse", "keyboard", "media", "presentation", "laser", "wi-fi"]
 classifiers = [
@@ -56,7 +57,6 @@ dev = ["pytest>=7.4", "pytest-cov>=4.1"]
 
 [project.scripts]
 laptop-remote = "laptop_remote.cli:main"
-laptop_remote = "laptop_remote.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/Sathyabalan6/laptop-remote"
@@ -70,11 +70,11 @@ package-dir = { "" = "src" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.dynamic]
+version = { attr = "laptop_remote.__version__" }
+
 [tool.setuptools.package-data]
 "laptop_remote" = ["static/**/*", "presets.json"]
-
-[tool.setuptools.data-files]
-"share/laptop-remote" = ["presets.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

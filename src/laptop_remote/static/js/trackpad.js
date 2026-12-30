@@ -252,6 +252,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let hasVibratedScroll = false;
   const MAX_INERTIA_FRAMES = 8;
   const MOVE_THRESHOLD_PX = 2;
+  const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   async function flushMove() {
     if (pendingDx === 0 && pendingDy === 0) {
@@ -544,7 +545,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Natural momentum if actively scrolling
-    if (scrollSent && Math.abs(lastScrollVelocity) >= 0.5) {
+    if (!prefersReducedMotion && scrollSent && Math.abs(lastScrollVelocity) >= 0.5) {
       inertiaFrames = 0;
       scrollInertiaId = requestAnimationFrame(runInertia);
     }

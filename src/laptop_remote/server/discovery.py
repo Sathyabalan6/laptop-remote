@@ -33,7 +33,7 @@ def register_mdns(ip, port, ssl_enabled, mdns_url):
         service_type = "_https._tcp.local." if ssl_enabled else "_http._tcp.local."
         service_info = ServiceInfo(
             service_type,
-            f"Remote Deck.{service_type}",
+            f"Laptop Remote.{service_type}",
             addresses=[_socket.inet_aton(ip)],
             port=port,
             properties=desc,

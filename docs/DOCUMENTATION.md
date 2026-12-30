@@ -112,7 +112,8 @@ server reports the laser as unavailable instead of moving the system cursor.
 laptop-remote/
 ├── pyproject.toml            # Packaging metadata & dependencies
 ├── requirements.txt          # Runtime dependencies
-├── presets.json              # Keyboard shortcut profiles (user-editable)
+├── MANIFEST.in               # Source distribution asset rules
+├── CHANGELOG.md              # Release history
 ├── assets/                   # Visual branding assets
 │   └── logo.ico              # Application icon
 ├── scripts/                  # Launchers, builders & platform helpers
@@ -129,8 +130,10 @@ laptop-remote/
 │   └── archive/              # Completed roadmap & audit records
 ├── src/
 │   └── laptop_remote/        # Main application package
+│       ├── __init__.py       # Package metadata & single-sourced __version__
 │       ├── __main__.py       # python -m laptop_remote
 │       ├── cli.py            # Terminal-only headless launcher
+│       ├── presets.json      # Bundled default keyboard shortcut profiles
 │       ├── server/           # Flask & SocketIO server package
 │       │   ├── __init__.py   # Public API & registration hookup
 │       │   ├── _app.py       # app/socketio construction & shared runtime state
@@ -170,7 +173,7 @@ laptop-remote/
 │               ├── trackpad.js     # Gesture math & sensitivity scaling
 │               ├── presentation.js # Laser pointer pad & presentation timer
 │               └── app.js          # DOM binding & service worker initialization
-└── presets.json                # Keyboard shortcut profiles (user-editable)
+└── tests/                    # Pytest backend, Vitest unit & Playwright UI tests
 ```
 
 ---

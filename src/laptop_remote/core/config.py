@@ -1,4 +1,5 @@
 import contextlib
+import importlib.resources as _resources
 import json
 import os
 import sys
@@ -34,7 +35,7 @@ def get_user_data_dir():
     if sys.platform.startswith('win'):
         base = os.environ.get('APPDATA') or os.path.expanduser('~')
     elif sys.platform.startswith('darwin'):
-        base = os.path.expanduser('~/Library/Application Support')
+        base = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/Library/Application Support')
     else:
         base = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
     d = os.path.join(base, 'laptop-remote')
@@ -44,19 +45,17 @@ def get_user_data_dir():
         print(f"⚠️ Error creating user data directory: {e}")
     return d
 
-def _resolve_presets_path():
+def _bundled_presets_path():
+    """Return the read-only defaults file shipped inside the installed package."""
     try:
-        exec_dir = get_executable_dir()
-        local_presets = os.path.join(exec_dir, 'presets.json')
-        if os.path.exists(local_presets):
-            return local_presets
-        if os.path.exists(os.path.join(exec_dir, 'pyproject.toml')) and os.access(exec_dir, os.W_OK):
-            return local_presets
-    except Exception as e:
-        print(f"⚠️ Error resolving local presets: {e}")
-    return os.path.join(get_user_data_dir(), 'presets.json')
+        return _resources.files('laptop_remote').joinpath('presets.json')
+    except Exception:
+        return None
 
-PRESETS_PATH = _resolve_presets_path()
+
+# User-writable location for customizations. Bundled defaults live inside the
+# package and are merged beneath this file.
+PRESETS_PATH = os.path.join(get_user_data_dir(), 'presets.json')
 
 DEFAULT_PRESETS = {
   "youtube_hotstar": {
@@ -152,27 +151,41 @@ def _write_presets(data):
                 os.unlink(temp_path)
 
 
+def _load_default_presets():
+    """Return hardcoded defaults layered with bundled package presets.json."""
+    defaults = {k: dict(v) for k, v in DEFAULT_PRESETS.items()}
+    bundled_path = _bundled_presets_path()
+    if bundled_path is not None and os.path.exists(str(bundled_path)):
+        try:
+            bundled = json.loads(bundled_path.read_text(encoding='utf-8'))
+            if _valid_presets(bundled):
+                for k, v in bundled.items():
+                    defaults.setdefault(k, v)
+        except (OSError, ValueError) as e:
+            print(f"Could not read bundled presets: {e}")
+    return defaults
+
+
 def load_presets():
     with _presets_lock:
+        defaults = _load_default_presets()
         if not os.path.exists(PRESETS_PATH):
-            _write_presets(DEFAULT_PRESETS)
-            return DEFAULT_PRESETS
+            _write_presets(defaults)
+            return defaults
         try:
             with open(PRESETS_PATH, encoding='utf-8') as f:
-                data = json.load(f)
-            if not _valid_presets(data):
-                return DEFAULT_PRESETS
-            updated = False
-            for k, v in DEFAULT_PRESETS.items():
-                if k not in data:
-                    data[k] = v
-                    updated = True
+                user = json.load(f)
+            if not _valid_presets(user):
+                return defaults
+            data = dict(defaults)
+            data.update(user)
+            updated = any(k not in user for k in defaults)
             if updated:
                 _write_presets(data)
             return data
         except (OSError, ValueError) as e:
             print(f"Could not read presets: {e}")
-            return DEFAULT_PRESETS
+            return defaults
 
 
 def save_presets(new_presets):

@@ -42,7 +42,7 @@ jobs:
 
       - name: Run tests with X11 display
         if: runner.os == 'Linux'
-        run: xvfb-run -a pytest tests/ -v
+        run: xvfb-run -a env ENABLE_REAL_X11_TESTS=1 pytest tests/ -v
 
       - name: Run tests
         if: runner.os != 'Linux'

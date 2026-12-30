@@ -8,6 +8,14 @@
   -webkit-user-select: none;
 }
 
+html {
+  color-scheme: dark;
+}
+
+button, a, [role="button"], input, select, textarea {
+  touch-action: manipulation;
+}
+
 input,
 textarea,
 select,
@@ -44,6 +52,46 @@ body {
 :focus-visible {
   outline: 2px solid var(--apple-blue, #007aff);
   outline-offset: 2px;
+}
+
+/* Preserve focus ring even if utility classes remove outline */
+.outline-none:focus-visible, .focus\:outline-none:focus-visible {
+  outline: 2px solid var(--apple-blue, #007aff);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+.skip-link:focus-visible {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  width: auto;
+  height: auto;
+  padding: 0.5rem 0.75rem;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  z-index: 100;
+  border-radius: 0.5rem;
+  background: var(--surface-container-high, #2a2a2c);
+  color: var(--on-surface, #e4e2e4);
+}
+
+.transition-ui {
+  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 150ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -104,13 +152,17 @@ body {
   -webkit-backdrop-filter: blur(12px);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  visibility: hidden;
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.25s;
   z-index: 60;
+  overscroll-behavior: contain;
 }
 
 .overlay-backdrop.active {
   opacity: 1;
   pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .sheet-panel {
@@ -120,12 +172,16 @@ body {
   right: 0;
   max-height: 90dvh;
   transform: translateY(100%);
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  visibility: hidden;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.3s;
   z-index: 61;
+  overscroll-behavior: contain;
 }
 
 .sheet-panel.active {
   transform: translateY(0);
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .modal-dialog-container {
@@ -138,12 +194,16 @@ body {
   padding: 1rem;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  visibility: hidden;
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.2s;
+  overscroll-behavior: contain;
 }
 
 .modal-dialog-container.active {
   opacity: 1;
   pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .modal-panel {

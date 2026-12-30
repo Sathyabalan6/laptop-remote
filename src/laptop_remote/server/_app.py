@@ -50,7 +50,7 @@ def resource_path(relative):
 _PACKAGE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 app = Flask(__name__, static_folder=os.path.join(_PACKAGE_ROOT, 'static'))
-app.secret_key = secrets.token_hex(32)
+app.secret_key = os.environ.get('LAPTOP_REMOTE_SECRET_KEY') or secrets.token_hex(32)
 # Engine.IO's default is exact same-origin validation, including scheme and port.
 app.config['MAX_CONTENT_LENGTH'] = 128 * 1024
 

@@ -10,7 +10,7 @@ A structured reference guide analyzing keyboard controls, player settings, subti
 * **The Focus Dichotomy**:
   * **Global Webpage Focus**: Keystrokes scroll the page or navigate tabs (`Spacebar` = page down, `/` = focus search, `Ctrl+L` = address bar).
   * **Player Container Focus**: Keystrokes control media (`Spacebar`/`K` = play/pause, `J`/`L` = $\pm 10\text{s}$ seek, `C` = captions, `M` = mute).
-* **High-Value Triggers for Remote Deck**:
+* **High-Value Triggers for Laptop Remote**:
   * **Search**: `/` (in-page video search) & `Ctrl+L` (browser address bar).
   * **Subtitles**: `C` (toggle captions), `+`/`-` (font size), `G`/`H` & `z`/`Z` (sync delay).
   * **Audio**: `A` (cycle audio track), `J`/`K` & `Ctrl+`/`Ctrl-` (audio sync delay), `M` (mute).

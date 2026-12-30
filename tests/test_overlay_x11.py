@@ -192,8 +192,10 @@ def test_laser_overlay_delegates_to_x11_backend(monkeypatch):
 
 
 @pytest.mark.skipif(
-    sys.platform != "linux" or not os.environ.get("DISPLAY"),
-    reason="requires a Linux X11 display",
+    sys.platform != "linux"
+    or not os.environ.get("DISPLAY")
+    or not os.environ.get("ENABLE_REAL_X11_TESTS"),
+    reason="requires Linux X11 display and explicit ENABLE_REAL_X11_TESTS opt-in to avoid blacking out developer desktop",
 )
 def test_x11_overlay_uses_real_click_through_shape():
     backend = X11LaserOverlay()
@@ -204,6 +206,11 @@ def test_x11_overlay_uses_real_click_through_shape():
     try:
         assert backend.start() is True
         assert backend.available is True
+        assert backend.window is not None
+        assert backend._shape is not None
+        assert backend._display is not None
+        assert backend._screen is not None
+        assert backend._xlib is not None
         assert backend.window.shape_get_rectangles(backend._shape.SK.Input).rectangles == []
 
         bounding = backend.window.shape_get_rectangles(backend._shape.SK.Bounding).rectangles

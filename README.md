@@ -75,7 +75,8 @@ Scan the terminal QR code or visit `http://<your-laptop-ip>:5000` (or `http://re
 
 ## ⚙️ Customization
 
-Edit [`presets.json`](presets.json) in the project root to customize application hotkeys and shortcuts.
+Bundled default hotkeys live in [`src/laptop_remote/presets.json`](src/laptop_remote/presets.json).
+User customizations are saved in your config directory (`~/.config/laptop-remote/presets.json` on Linux, `%APPDATA%\laptop-remote\presets.json` on Windows, or `~/Library/Application Support/laptop-remote/presets.json` on macOS) and override bundled defaults.
 
 ---
 

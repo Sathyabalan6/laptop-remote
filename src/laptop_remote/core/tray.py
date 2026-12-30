@@ -10,7 +10,7 @@ except ImportError:
 
 class SystemTrayManager:
     """
-    Cross-platform system tray manager for Remote Deck using pystray.
+    Cross-platform system tray manager for Laptop Remote using pystray.
     Provides background tray execution, connection info shortcuts,
     PIN regeneration, and graceful application termination.
     """
@@ -36,7 +36,7 @@ class SystemTrayManager:
         border_color = (105, 240, 174, 255) if active else (239, 68, 68, 255)
         draw.rounded_rectangle([2, 2, size - 3, size - 3], radius=14, fill=bg_color, outline=border_color, width=3)
 
-        # Draw inner emblem / text 'RD'
+        # Draw inner emblem / text 'LR'
         try:
             # Attempt to use default PIL font
             font = ImageFont.load_default()
@@ -47,8 +47,8 @@ class SystemTrayManager:
         dot_color = (0, 230, 118, 255) if active else (239, 68, 68, 255)
         draw.ellipse([size - 20, 6, size - 8, 18], fill=dot_color)
 
-        # Draw center letters "RD"
-        draw.text((16, 22), "RD", fill=(232, 245, 233, 255), font=font)
+        # Draw center letters "LR"
+        draw.text((16, 22), "LR", fill=(232, 245, 233, 255), font=font)
         return img
 
     def _on_show_info(self, icon, item):
@@ -78,7 +78,7 @@ class SystemTrayManager:
         if self.regenerate_pin:
             new_pin = self.regenerate_pin()
             if self.icon:
-                self.icon.notify(f"New Pairing PIN: {new_pin}", title="Remote Deck")
+                self.icon.notify(f"New Pairing PIN: {new_pin}", title="Laptop Remote")
 
     def _on_open_browser(self, icon, item):
         if self.get_state:
@@ -90,7 +90,7 @@ class SystemTrayManager:
         if self.revoke_devices:
             self.revoke_devices()
             if self.icon:
-                self.icon.notify("All paired sessions revoked", title="Remote Deck")
+                self.icon.notify("All paired sessions revoked", title="Laptop Remote")
 
     def _on_quit(self, icon, item):
         self.stop()
@@ -107,19 +107,19 @@ class SystemTrayManager:
             return True
 
         menu = pystray.Menu(
-            pystray.MenuItem("⚡ Remote Deck", self._on_show_info, default=True),
+            pystray.MenuItem("⚡ Laptop Remote", self._on_show_info, default=True),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("📱 Show GUI / PIN", self._on_show_info),
             pystray.MenuItem("📋 Copy Connection URL", self._on_copy_url),
             pystray.MenuItem("🔄 Generate New PIN", self._on_regen_pin),
-            pystray.MenuItem("🌐 Open Web Deck", self._on_open_browser),
+            pystray.MenuItem("🌐 Open Web UI", self._on_open_browser),
             pystray.MenuItem("🔒 Revoke All Sessions", self._on_revoke),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("❌ Exit Remote Deck", self._on_quit)
+            pystray.MenuItem("❌ Exit Laptop Remote", self._on_quit)
         )
 
         image = self._create_icon_image(active=True)
-        self.icon = pystray.Icon("remote_deck", image, "Remote Deck · Server", menu)
+        self.icon = pystray.Icon("laptop_remote", image, "Laptop Remote · Server", menu)
 
         self.thread = threading.Thread(target=self.icon.run, daemon=True)
         self.thread.start()

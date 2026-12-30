@@ -213,6 +213,56 @@ class TestAuthenticatedEndpoints:
         resp_bad = client.post("/presets", data="not json", headers=headers)
         assert resp_bad.status_code == 400
 
+    def test_presets_validation_rejects_non_string_action(self, client, auth_token, tmp_path, monkeypatch):
+        from laptop_remote.core import config as cfg
+        tmp_presets = tmp_path / "presets.json"
+        tmp_presets.write_text('{"universal": {"play_pause": "space"}}')
+        monkeypatch.setattr(cfg, "PRESETS_PATH", str(tmp_presets))
+
+        headers = {"Authorization": f"Bearer {auth_token}"}
+        resp = client.post("/presets", json={"universal": {"play_pause": 42}}, headers=headers)
+        assert resp.status_code == 400
+        assert resp.get_json()["ok"] is False
+
+    def test_presets_validation_rejects_non_dict_profile(self, client, auth_token, tmp_path, monkeypatch):
+        from laptop_remote.core import config as cfg
+        tmp_presets = tmp_path / "presets.json"
+        tmp_presets.write_text('{"universal": {"play_pause": "space"}}')
+        monkeypatch.setattr(cfg, "PRESETS_PATH", str(tmp_presets))
+
+        headers = {"Authorization": f"Bearer {auth_token}"}
+        resp = client.post("/presets", json={"universal": "play_pause"}, headers=headers)
+        assert resp.status_code == 400
+        assert resp.get_json()["ok"] is False
+
+    def test_presets_validation_rejects_list_of_mixed_types(self, client, auth_token, tmp_path, monkeypatch):
+        from laptop_remote.core import config as cfg
+        tmp_presets = tmp_path / "presets.json"
+        tmp_presets.write_text('{"universal": {"play_pause": "space"}}')
+        monkeypatch.setattr(cfg, "PRESETS_PATH", str(tmp_presets))
+
+        headers = {"Authorization": f"Bearer {auth_token}"}
+        resp = client.post("/presets", json={"universal": {"skip_forward_30": ["right", 5]}}, headers=headers)
+        assert resp.status_code == 400
+        assert resp.get_json()["ok"] is False
+
+    def test_presets_validation_accepts_valid_schema(self, client, auth_token, tmp_path, monkeypatch):
+        from laptop_remote.core import config as cfg
+        tmp_presets = tmp_path / "presets.json"
+        tmp_presets.write_text('{"universal": {"play_pause": "space"}}')
+        monkeypatch.setattr(cfg, "PRESETS_PATH", str(tmp_presets))
+
+        headers = {"Authorization": f"Bearer {auth_token}"}
+        resp = client.post("/presets", json={
+            "universal": {
+                "play_pause": "space",
+                "skip_forward_30": ["right", "right", "right"],
+                "fullscreen": "f",
+            }
+        }, headers=headers)
+        assert resp.status_code == 200
+        assert resp.get_json()["ok"] is True
+
 
 class TestQRCodeEndpoint:
     def test_qr_accessible_from_localhost(self, client):
